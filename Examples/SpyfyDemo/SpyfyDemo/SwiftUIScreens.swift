@@ -40,7 +40,6 @@ struct ArticleView: View {
         Text("An article. Use the back button to pop.")
             .padding()
             .navigationTitle("Article")
-            .spyfy("ArticleView")
     }
 }
 
@@ -52,7 +51,6 @@ struct ComposeView: View {
             Text("A sheet. Swipe down or tap Close.")
             Button("Close") { dismiss() }
         }
-        .spyfy("ComposeView")
     }
 }
 

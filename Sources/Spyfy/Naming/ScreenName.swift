@@ -38,6 +38,29 @@ enum ScreenName {
         return name == "AnyView" || name.isEmpty ? unnamed : name
     }
 
+    private static let frameworkModules: Set<String> = [
+        "SwiftUI", "SwiftUICore", "Swift", "UIKit", "UIKitCore", "Foundation", "CoreGraphics", "Combine",
+    ]
+
+    /// The first type from the app itself inside a fully qualified type name, skipping SwiftUI's
+    /// own wrappers: `SwiftUI.ModifiedContent<MyApp.ProfileView, SwiftUI._PaddingLayout>` gives
+    /// `ProfileView`. `nil` when only framework types are inside.
+    static func appType(in reflectedName: String) -> String? {
+        // Types declared inside a function read `MyApp.(unknown context at $1a2b).Name`.
+        let name = reflectedName.replacingOccurrences(
+            of: #"\(unknown context at \$[0-9a-f]+\)\."#, with: "", options: .regularExpression
+        )
+        let tokens = name.split { "<>, ()[]:?".contains($0) }
+        for token in tokens {
+            let parts = token.split(separator: ".")
+            guard parts.count > 1, !frameworkModules.contains(String(parts[0])) else { continue }
+            let typeName = parts.dropFirst().joined(separator: ".")
+            if typeName.hasPrefix("_") { continue }
+            return typeName
+        }
+        return nil
+    }
+
     /// Keyboard and other private system controllers that are not real screens.
     static func isSystem(_ typeName: String) -> Bool {
         systemPrefixes.contains { typeName.hasPrefix($0) }

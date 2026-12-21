@@ -34,6 +34,10 @@ final class InboxViewController: UIViewController {
                 camera.modalPresentationStyle = .fullScreen
                 self?.present(camera, animated: true)
             },
+            button("Open a bottom sheet") { [weak self] in
+                self?.present(BottomSheetContainer(content: AmountViewController()), animated: true)
+            },
+            button("Sign out") { [weak self] in Session.signOut(from: self?.view) },
         ])
         stack.axis = .vertical
         stack.spacing = 16

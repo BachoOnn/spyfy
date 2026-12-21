@@ -35,6 +35,12 @@ enum Autoplay {
                 demo.uiKitNavigation?.present(camera, animated: true)
             }),
             ("dismiss CameraViewController", { demo.uiKitNavigation?.dismiss(animated: true) }),
+            ("bottom sheet AmountViewController", {
+                demo.uiKitNavigation?.present(BottomSheetContainer(content: AmountViewController()), animated: true)
+            }),
+            ("dismiss AmountViewController", { demo.uiKitNavigation?.dismiss(animated: true) }),
+            ("sign out", { Session.signOut(from: demo.uiKitNavigation?.view) }),
+            ("sign in", { Session.signIn(from: UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController?.view) }),
             ("tab to SwiftUI", { demo.tab = .swiftUI }),
         ]
         try? await Task.sleep(nanoseconds: 1_500_000_000)

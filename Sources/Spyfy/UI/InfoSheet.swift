@@ -12,7 +12,7 @@ struct InfoSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private let rows: [(mark: String, kind: ScreenEvent.Kind?, title: String, text: String)] = [
-        ("▦", nil, "Tab bar", "Your app's tab bar. Tap a tab to see the screens you opened in it. Grey tabs are ones you haven't opened yet."),
+        ("▦", nil, "Tab bar", "Your app's tab bar. Tap a tab to see the screens you opened in it. Grey tabs are ones you haven't opened yet. Other holds screens shown outside the tab bar, such as sign in."),
         ("◉", .root, "First screen", "The screen a tab starts on. Everything below it was opened from it."),
         ("→", .push, "Pushed", "Opened inside a navigation stack. It has a back button, and going back pops it."),
         ("▁", .sheet, "Sheet", "Slid up from the bottom over the screen that opened it. Swipe down or tap close to dismiss it."),

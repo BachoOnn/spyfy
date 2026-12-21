@@ -5,6 +5,7 @@
 //  Created by BOniani on 24/11/2026.
 //
 
+import SwiftUI
 import UIKit
 
 /// Receives appear and disappear calls from every view controller and records screen events.
@@ -108,10 +109,45 @@ final class ScreenTracker: ObservableObject {
         let typeName = String(describing: type(of: controller))
         guard !ScreenName.isSystem(typeName) else { return nil }
 
-        let tagged = typeName.contains("HostingController") ? takeTag() : nil
-        let name = tagged ?? ScreenName.clean(typeName)
+        let name: String
+        if let content = Self.wrappedContent(of: controller) {
+            name = Self.plainName(of: content)
+        } else if typeName.contains("HostingController") {
+            name = takeTag() ?? Self.swiftUIName(of: controller) ?? ScreenName.unnamed
+        } else {
+            name = ScreenName.clean(typeName)
+        }
         objc_setAssociatedObject(controller, &Self.nameKey, name, .OBJC_ASSOCIATION_COPY_NONATOMIC)
         return name
+    }
+
+    /// The app's own SwiftUI view inside a hosting controller. SwiftUI hides sheets and pushed
+    /// pages behind `AnyView`, so this looks inside it too.
+    static func swiftUIName(of controller: UIViewController) -> String? {
+        if let name = ScreenName.appType(in: String(reflecting: type(of: controller))) { return name }
+        guard let host = controller as? UIHostingController<AnyView>,
+              let storage = Mirror(reflecting: host.rootView).descendant("storage")
+        else { return nil }
+        return ScreenName.appType(in: String(reflecting: type(of: storage)))
+    }
+
+    /// A presented controller that only wraps one other screen, as bottom sheet libraries do.
+    /// The screen inside is the one that matters, so it gives the name.
+    static func wrappedContent(of controller: UIViewController) -> UIViewController? {
+        guard controller.presentingViewController != nil,
+              !String(describing: type(of: controller)).contains("HostingController"),
+              controller.children.count == 1, let child = controller.children.first, !isContainer(child)
+        else { return nil }
+        return child
+    }
+
+    /// A name for a controller that isn't tracked itself, such as the content of a wrapper.
+    private static func plainName(of controller: UIViewController) -> String {
+        let typeName = String(describing: type(of: controller))
+        if typeName.contains("HostingController") {
+            return swiftUIName(of: controller) ?? ScreenName.unnamed
+        }
+        return ScreenName.clean(typeName)
     }
 
     /// Containers, wrappers around containers, alerts, and child controllers embedded inside

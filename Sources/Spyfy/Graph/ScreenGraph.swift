@@ -91,8 +91,10 @@ struct ScreenGraph {
             if let presenter = openedFrom[top]?.screen { current = presenter }
 
         case .reappear:
-            // Only a screen already on the map can come back.
-            if node(screen) != nil { current = screen }
+            // A screen seen for the first time without being pushed or presented, for example
+            // after the app swaps its window's root, starts a new section.
+            if node(screen) == nil { visit(screen, date: event.date, section: screen) }
+            current = screen
         }
     }
 

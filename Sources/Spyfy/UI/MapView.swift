@@ -27,7 +27,7 @@ struct MapView: View {
         VStack(spacing: 0) {
             if searching { searchHeader } else { header }
             if !tracker.tabs.isEmpty {
-                TabBarNode(tabs: tracker.tabs, picked: shownTab, visited: Set(tracker.tabIndex.values), onPick: pick)
+                TabBarNode(tabs: cells, picked: shownTab, visited: visitedCells, onPick: pick)
                     .padding(.top, 20)
             }
             GeometryReader { proxy in
@@ -158,9 +158,16 @@ struct MapView: View {
                 }
             }
             .padding(.top, 28)
+        } else if shownTab == tracker.tabs.count, !otherSections.isEmpty {
+            VStack(spacing: 40) {
+                ForEach(otherSections, id: \.self) { section in
+                    tree(section: section, width: width, color: Palette.tabColor(tracker.tabs.count), linkX: nil)
+                }
+            }
+            .padding(.top, 28)
         } else if let tab = shownTab, let section = section(of: tab) {
             tree(section: section, width: width, color: Palette.tabColor(tab),
-                 linkX: TabBarNode.centerX(of: tab, count: tracker.tabs.count, width: width))
+                 linkX: TabBarNode.centerX(of: tab, count: cells.count, width: width))
         } else {
             Note(text: "You haven't opened this tab yet. Open it in your app and its screens show up here.")
         }
@@ -175,7 +182,7 @@ struct MapView: View {
 
     /// Picking the tab that is already shown scrolls back to where you are.
     private func pick(_ tab: Int) {
-        if tab == shownTab, let current = graph.current, tabNumber(ofScreen: current) == tab + 1 {
+        if tab == shownTab, let current = graph.current, cell(ofScreen: current) == tab {
             scrollTarget = ScrollTarget(name: current)
         }
         pickedTab = tab
@@ -184,7 +191,7 @@ struct MapView: View {
     /// Shows the screen's tab, scrolls to it and makes it glow for a moment.
     private func jump(to name: String) {
         endSearch()
-        if let number = tabNumber(ofScreen: name) { pickedTab = number - 1 }
+        if let cell = cell(ofScreen: name) { pickedTab = cell }
         glowing = name
         DispatchQueue.main.async { scrollTarget = ScrollTarget(name: name) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -204,7 +211,27 @@ struct MapView: View {
     private var shownTab: Int? {
         if let pickedTab { return pickedTab }
         guard let current = graph.current else { return nil }
-        return tabNumber(ofScreen: current).map { $0 - 1 }
+        return cell(ofScreen: current)
+    }
+
+    /// Screens shown outside the tab bar, such as a sign-in flow before it appears.
+    private var otherSections: [String] {
+        tracker.tabs.isEmpty ? [] : graph.sections.filter { tracker.tabIndex[$0] == nil }
+    }
+
+    /// The tab bar's buttons, plus "Other" when some screens live outside the tab bar.
+    private var cells: [ScreenTracker.TabItem] {
+        tracker.tabs + (otherSections.isEmpty ? [] : [.init(title: "Other", image: UIImage(systemName: "square.on.square"))])
+    }
+
+    private var visitedCells: Set<Int> {
+        Set(tracker.tabIndex.values).union(otherSections.isEmpty ? [] : [tracker.tabs.count])
+    }
+
+    /// The tab bar button a screen is under: its tab, or "Other".
+    private func cell(ofScreen name: String) -> Int? {
+        guard let node = graph.node(name) else { return nil }
+        return tracker.tabIndex[node.section] ?? (tracker.tabs.isEmpty ? nil : tracker.tabs.count)
     }
 
     private func section(of tab: Int) -> String? {
