@@ -1,0 +1,51 @@
+//
+//  ScreenDetectionTests.swift
+//  SpyfyTests
+//
+//  Created by BOniani on 21/12/2026.
+//
+
+import UIKit
+import XCTest
+@testable import Spyfy
+
+@MainActor
+final class ScreenDetectionTests: XCTestCase {
+    func testPlainControllerIsScreen() {
+        XCTAssertTrue(ScreenTracker.isScreen(UIViewController()))
+    }
+
+    func testControllerInsideNavigationIsScreen() {
+        let page = UIViewController()
+        _ = UINavigationController(rootViewController: page)
+        XCTAssertTrue(ScreenTracker.isScreen(page))
+    }
+
+    func testContainersAreNotScreens() {
+        XCTAssertFalse(ScreenTracker.isScreen(UINavigationController()))
+        XCTAssertFalse(ScreenTracker.isScreen(UITabBarController()))
+    }
+
+    func testWrapperAroundNavigationIsNotScreen() {
+        // Like SwiftUI's `TabHostingController`, which holds a tab's navigation stack.
+        let wrapper = UIViewController()
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        wrapper.addChild(navigation)
+        XCTAssertFalse(ScreenTracker.isScreen(wrapper))
+    }
+
+    func testWrapperAroundTabBarIsNotScreen() {
+        // Like the app's root hosting controller when the app starts with a TabView.
+        let root = UIViewController()
+        root.addChild(UITabBarController())
+        XCTAssertFalse(ScreenTracker.isScreen(root))
+    }
+
+    func testEmbeddedChildIsNotScreen() {
+        let screen = UIViewController()
+        let child = UIViewController()
+        screen.addChild(child)
+        XCTAssertFalse(ScreenTracker.isScreen(child))
+        XCTAssertTrue(ScreenTracker.isScreen(screen))
+    }
+}
