@@ -65,6 +65,12 @@ enum ScreenName {
         return screen(in: root)
     }
 
+    /// The outer type of a type name, if the app declared it: `MyApp.Card<Swift.Int>` gives
+    /// `Card`, `SwiftUI.ModifiedContent<MyApp.Card, …>` gives nil.
+    static func ownType(in reflectedName: String) -> String? {
+        ownName(parse(reflectedName).name)
+    }
+
     static func parse(_ reflectedName: String) -> TypeNode {
         // Types declared inside a function read `MyApp.(unknown context at $1a2b).Name`.
         let text = Array(reflectedName.replacingOccurrences(
@@ -121,6 +127,8 @@ enum ScreenName {
 
     /// `MyApp.Settings.ListView` gives `Settings.ListView`; framework and private types give nil.
     private static func ownName(_ name: String) -> String? {
+        // Tuples and function types, such as `(A, B)`, aren't types of the app.
+        guard !name.contains("("), !name.contains(" ") else { return nil }
         let parts = name.split(separator: ".")
         guard parts.count > 1, !frameworkModules.contains(String(parts[0])),
               let last = parts.last, !last.hasPrefix("_")

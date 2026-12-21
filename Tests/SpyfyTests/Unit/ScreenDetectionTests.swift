@@ -66,6 +66,29 @@ final class ScreenDetectionTests: XCTestCase {
         XCTAssertFalse(ScreenTracker.isSystemWindow(UIWindow.self))
         XCTAssertFalse(ScreenTracker.isSystemWindow(AppWindow.self))
     }
+
+    func testScreenWithTabsInsideIsOneScreen() {
+        // A pushed screen whose view has its own TabView, such as segmented pages.
+        let pages = UITabBarController()
+        let page = UIViewController()
+        pages.viewControllers = [page, UIViewController()]
+        let screen = UIViewController()
+        screen.addChild(pages)
+        pages.didMove(toParent: screen)
+        _ = UINavigationController(rootViewController: screen)
+
+        XCTAssertTrue(ScreenTracker.isScreen(screen))
+        XCTAssertFalse(ScreenTracker.isScreen(page), "a page inside a screen is part of it")
+    }
+
+    func testTabsOfTheAppStayScreens() {
+        // The app's own tab bar inside a navigation stack, with a stack per tab.
+        let tabs = UITabBarController()
+        let home = UIViewController()
+        tabs.viewControllers = [UINavigationController(rootViewController: home)]
+        _ = UINavigationController(rootViewController: tabs)
+        XCTAssertTrue(ScreenTracker.isScreen(home))
+    }
 }
 
 private final class AppWindow: UIWindow {}

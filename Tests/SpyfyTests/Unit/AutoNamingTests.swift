@@ -13,6 +13,10 @@ private struct PaymentView: View {
     var body: some View { Text("Pay") }
 }
 
+private struct SheetHeader: View {
+    var body: some View { Text("Header") }
+}
+
 private struct CardView: View {
     var body: some View { Text("Card") }
 }
@@ -53,6 +57,16 @@ final class AutoNamingTests: XCTestCase {
     }
 
     @MainActor
+    func testSharedSheetLayoutIsNamedByItsContent() {
+        // A shared bottom sheet layout: the same header, then each sheet's own content.
+        let sheet = AnyView(ScrollView { VStack { SheetHeader(); AnyView(PaymentView()) } }.padding())
+        XCTAssertEqual(ScreenTracker.swiftUIName(of: UIHostingController(rootView: sheet)), "PaymentView")
+
+        let noSlot = AnyView(VStack { SheetHeader(); Text("Plain") })
+        XCTAssertNil(ScreenTracker.swiftUIName(of: UIHostingController(rootView: noSlot)), "the header isn't the screen")
+    }
+
+    @MainActor
     func testPartsOfAScreenDontNameIt() {
         // A plain stack holding the app's views isn't named after the first view in it.
         let stack = AnyView(VStack { PaymentView(); Text("Total") })
@@ -62,6 +76,7 @@ final class AutoNamingTests: XCTestCase {
     func testOnlyTheScreensOwnPlaceGivesTheName() {
         XCTAssertEqual(ScreenName.appType(in: "MyApp.(unknown context at $1f).Card<Swift.Int>"), "Card")
         XCTAssertNil(ScreenName.appType(in: "Swift.Optional<MyApp.Store>"))
+        XCTAssertNil(ScreenName.ownType(in: "(MyApp.Header, SwiftUI.AnyView)"), "a tuple isn't a type of the app")
         // Environment objects and modifiers belong to the screen, they aren't it.
         let env = "SwiftUI._EnvironmentKeyWritingModifier<Swift.Optional<MyApp.Navigator>>"
         XCTAssertNil(ScreenName.appType(in: "SwiftUI.ModifiedContent<SwiftUI.AnyView, \(env)>"))

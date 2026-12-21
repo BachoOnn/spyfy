@@ -130,7 +130,27 @@ final class ScreenTracker: ObservableObject {
     /// pages behind `AnyView`, and apps add their own, so this looks inside them too.
     static func swiftUIName(of controller: UIViewController) -> String? {
         if let name = ScreenName.appType(inController: String(reflecting: type(of: controller))) { return name }
-        return rootView(of: controller).flatMap { viewName(inside: $0) }
+        guard let root = rootView(of: controller) else { return nil }
+        return viewName(inside: root) ?? slotName(inside: root)
+    }
+
+    /// Last resort for shared sheet layouts: a header, then the real content behind `AnyView`.
+    /// The app's view in that type-erased slot names the screen. Views with a fixed type, like
+    /// the shared header, are layout. Never looks inside the app's own views.
+    static func slotName(inside value: Any, inSlot: Bool = false, depth: Int = 0) -> String? {
+        let typeName = String(reflecting: type(of: value))
+        if let own = ScreenName.ownType(in: typeName) { return inSlot ? own : nil }
+        let isAnyView = typeName == "SwiftUI.AnyView"
+        guard depth < 40,
+              value is any View || typeName.hasPrefix("(") || typeName.hasPrefix("Swift.Optional<")
+                || typeName.contains("AnyViewStorage<") || typeName.contains("_ConditionalContent<")
+        else { return nil }
+        // The outermost AnyView is the one SwiftUI or the app wraps the whole screen in.
+        let slot = inSlot || (isAnyView && depth > 0)
+        for child in Mirror(reflecting: value).children where child.label != "modifier" {
+            if let name = slotName(inside: child.value, inSlot: slot, depth: depth + 1) { return name }
+        }
+        return nil
     }
 
     /// SwiftUI's hosting controllers and the app's own subclasses of them.
@@ -218,8 +238,15 @@ final class ScreenTracker: ObservableObject {
     static func isScreen(_ controller: UIViewController) -> Bool {
         if isContainer(controller) || controller is UIAlertController || isUIKitInternal(controller) { return false }
         // SwiftUI wraps its TabView and NavigationStack in hosting controllers of its own
-        // (the app's root, `TabHostingController`). They hold a container, not a screen.
-        if controller.children.contains(where: isContainer) { return false }
+        // (the app's root, `TabHostingController`). They hold a container, not a screen. A
+        // page of a navigation stack is still a screen when it has tabs or pages inside it.
+        if controller.children.contains(where: isContainer), !(controller.parent is UINavigationController) {
+            return false
+        }
+        // Tabs or pages inside a screen are parts of that screen.
+        if lineage(of: controller).dropFirst().contains(where: { !isContainer($0) && $0.parent is UINavigationController }) {
+            return false
+        }
         if let window = controller.viewIfLoaded?.window, isSystemWindow(type(of: window)) { return false }
         let parent = controller.parent
         if parent == nil {
