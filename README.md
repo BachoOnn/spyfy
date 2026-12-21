@@ -1,0 +1,162 @@
+# Spyfy 🕵️
+
+<p>
+  <a href="https://github.com/BachoOnn/spyfy/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/BachoOnn/spyfy/actions/workflows/tests.yml/badge.svg"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%2016%2B-lightgrey">
+  <img alt="Swift" src="https://img.shields.io/badge/swift-5.9%2B-orange">
+  <a href="https://github.com/BachoOnn/spyfy/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
+</p>
+
+**[Snitch](https://github.com/BachoOnn/snitch) tells you what your app sent. Spyfy shows you where it went.**
+
+A live map of every screen your iOS app shows (pushes, sheets, full screen covers and tab switches), plus a leak check that catches screens that never really left.
+
+> **Early development.** Today Spyfy records every screen change and prints it to the console. The map and the leak check are next, see [Roadmap](#roadmap).
+
+## What it is
+
+Spyfy is an in-app debugging tool for iOS, made for anyone still learning how navigation works. It watches every screen your app shows and how it got there, in SwiftUI and UIKit, without changes to your screens.
+
+## What it is not
+
+- **Not for production.** It runs in debug builds only, unless you turn it on for a QA build.
+- **No telemetry.** Nothing leaves the device. Spyfy makes no network calls.
+- **Not a crawler.** It only knows the screens you actually open.
+
+## Installation
+
+Swift Package Manager. There is no tagged release yet, so use the `main` branch:
+
+```swift
+.package(url: "https://github.com/BachoOnn/spyfy", branch: "main")
+```
+
+Or in Xcode: **File > Add Package Dependencies** and paste the repository URL.
+
+## Quick start
+
+Start Spyfy once, in your app's entry point. It works the same whether your app starts in SwiftUI or UIKit.
+
+SwiftUI:
+
+```swift
+import Spyfy
+
+@main
+struct MyApp: App {
+    init() {
+        Spyfy.start()
+    }
+
+    var body: some Scene {
+        WindowGroup { ContentView() }
+    }
+}
+```
+
+UIKit:
+
+```swift
+import Spyfy
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        Spyfy.start()
+        return true
+    }
+}
+```
+
+Call it before your first screen appears. If you start it later, Spyfy treats the first screen it sees as the starting one.
+
+Run the app and move around. Every screen change shows up in Xcode's console:
+
+```
+🕵️ Spyfy  🏁 root       HomeView
+🕵️ Spyfy  ➡️ push       ArticleView
+🕵️ Spyfy  ⬅️ pop        ArticleView
+🕵️ Spyfy  ↩️ reappear   HomeView
+🕵️ Spyfy  ⬆️ sheet      ComposeView
+🕵️ Spyfy  ⬇️ dismiss    ComposeView
+🕵️ Spyfy  ⏫ fullScreen PlayerView
+🕵️ Spyfy  🔀 tab        InboxViewController
+```
+
+### Naming SwiftUI screens
+
+UIKit screens are named after their class. SwiftUI often hides a screen's real type, so give each screen a name on its root view:
+
+```swift
+struct ProfileView: View {
+    var body: some View {
+        List { ... }
+            .spyfy("ProfileView")
+    }
+}
+```
+
+Screens without a name show up as `Unnamed SwiftUI screen`, and Spyfy prints a hint the first time it sees one.
+
+### Reading events in code
+
+```swift
+Spyfy.events                  // every event so far, oldest first
+Spyfy.onEvent = { event in    // called on the main thread for each new event
+    print(event.screen, event.kind)
+}
+Spyfy.logsToConsole = false   // turn off the console lines
+```
+
+## What each kind means
+
+| Kind | What happened |
+|---|---|
+| `root` | The first screen the app showed |
+| `push` | Pushed onto a navigation stack (it has a back button) |
+| `pop` | Popped off a navigation stack |
+| `sheet` | Opened as a sheet that slides up from the bottom |
+| `fullScreen` | Opened full screen, covering everything |
+| `dismiss` | A sheet or full screen screen was closed |
+| `tab` | Shown by switching tabs |
+| `reappear` | Shown again because the screen on top of it went away |
+
+## TestFlight and QA builds
+
+Spyfy does nothing in builds without `DEBUG`. To use it in an internal test build, turn it on before starting it:
+
+```swift
+#if QA
+Spyfy.enableOutsideDebug()
+#endif
+Spyfy.start()
+```
+
+Never ship this to the App Store.
+
+## Demo app
+
+[`Examples/SpyfyDemo`](Examples/SpyfyDemo) has a SwiftUI tab and a UIKit tab with every kind of screen change. Open `SpyfyDemo.xcodeproj` and run it. To have it go through everything on its own, add `-autoplay` under **Edit Scheme > Run > Arguments**.
+
+## Roadmap
+
+- [x] Record pushes, pops, sheets, full screen covers, dismissals and tab switches, in SwiftUI and UIKit
+- [ ] A map of the screens you visited, one tab at a time
+- [ ] A floating button and shake to open the map
+- [ ] Tap a screen to see where it lives and how you got there, in plain English
+- [ ] A leak check: flag screens that stay in memory after you leave them, and point to the reason when possible
+- [ ] Export the map
+
+## Requirements
+
+- iOS 16 or later
+- Swift 5.9 or later
+- No third-party dependencies
+
+## License
+
+Apache 2.0. See [LICENSE](LICENSE).
