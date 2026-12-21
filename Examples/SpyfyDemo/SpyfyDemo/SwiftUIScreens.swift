@@ -1,0 +1,72 @@
+//
+//  SwiftUIScreens.swift
+//  SpyfyDemo
+//
+//  Created by BOniani on 21/12/2026.
+//
+
+import Spyfy
+import SwiftUI
+
+struct SwiftUITab: View {
+    @EnvironmentObject private var demo: Demo
+
+    var body: some View {
+        NavigationStack(path: $demo.path) {
+            HomeView()
+                .navigationDestination(for: String.self) { _ in ArticleView() }
+        }
+        .sheet(isPresented: $demo.showsSheet) { ComposeView() }
+        .fullScreenCover(isPresented: $demo.showsCover) { PlayerView() }
+    }
+}
+
+struct HomeView: View {
+    @EnvironmentObject private var demo: Demo
+
+    var body: some View {
+        List {
+            Button("Push an article") { demo.path.append("article") }
+            Button("Open a sheet") { demo.showsSheet = true }
+            Button("Open full screen") { demo.showsCover = true }
+        }
+        .navigationTitle("Home")
+        .spyfy("HomeView")
+    }
+}
+
+struct ArticleView: View {
+    var body: some View {
+        Text("An article. Use the back button to pop.")
+            .padding()
+            .navigationTitle("Article")
+            .spyfy("ArticleView")
+    }
+}
+
+struct ComposeView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("A sheet. Swipe down or tap Close.")
+            Button("Close") { dismiss() }
+        }
+        .spyfy("ComposeView")
+    }
+}
+
+struct PlayerView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("A full screen cover.")
+            Button("Close") { dismiss() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black)
+        .foregroundStyle(.white)
+        .spyfy("PlayerView")
+    }
+}
