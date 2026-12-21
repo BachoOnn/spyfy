@@ -37,7 +37,7 @@ final class ScreenTracker: ObservableObject {
     func didAppear(_ controller: UIViewController) {
         guard !Self.isSpyfy(controller), let name = name(for: controller) else { return }
 
-        let presented = [controller, controller.parent].compactMap { $0 }.first { $0.isBeingPresented }
+        let presented = Self.lineage(of: controller).first { $0.isBeingPresented }
         let tab = (controller.tabBarController?.selectedViewController).map { ObjectIdentifier($0) }
         let switchedTab = tab != nil && lastTab != nil && tab != lastTab
         if tab != nil { lastTab = tab }
@@ -54,8 +54,12 @@ final class ScreenTracker: ObservableObject {
     }
 
     func didDisappear(_ controller: UIViewController) {
-        guard !Self.isSpyfy(controller), let name = name(for: controller) else { return }
-        let dismissed = controller.isBeingDismissed || controller.parent?.isBeingDismissed == true
+        // Only screens seen appearing can leave. Apps that move their root into another
+        // container at launch make UIKit send a disappear before the first appear.
+        guard !Self.isSpyfy(controller),
+              let name = objc_getAssociatedObject(controller, &Self.nameKey) as? String
+        else { return }
+        let dismissed = Self.lineage(of: controller).contains { $0.isBeingDismissed }
         guard let kind = TransitionClassifier.disappearKind(
             isMovingFromParent: controller.isMovingFromParent,
             isBeingDismissed: dismissed
@@ -112,8 +116,9 @@ final class ScreenTracker: ObservableObject {
         let name: String
         if let content = Self.wrappedContent(of: controller) {
             name = Self.plainName(of: content)
-        } else if typeName.contains("HostingController") {
-            name = takeTag() ?? Self.swiftUIName(of: controller) ?? ScreenName.unnamed
+        } else if Self.isHosting(controller) {
+            name = takeTag() ?? Self.swiftUIName(of: controller) ?? Self.stackOwnerName(of: controller)
+                ?? Self.ownHostName(typeName) ?? ScreenName.unnamed
         } else {
             name = ScreenName.clean(typeName)
         }
@@ -122,20 +127,78 @@ final class ScreenTracker: ObservableObject {
     }
 
     /// The app's own SwiftUI view inside a hosting controller. SwiftUI hides sheets and pushed
-    /// pages behind `AnyView`, so this looks inside it too.
+    /// pages behind `AnyView`, and apps add their own, so this looks inside them too.
     static func swiftUIName(of controller: UIViewController) -> String? {
-        if let name = ScreenName.appType(in: String(reflecting: type(of: controller))) { return name }
-        guard let host = controller as? UIHostingController<AnyView>,
-              let storage = Mirror(reflecting: host.rootView).descendant("storage")
+        if let name = ScreenName.appType(inController: String(reflecting: type(of: controller))) { return name }
+        return rootView(of: controller).flatMap { viewName(inside: $0) }
+    }
+
+    /// SwiftUI's hosting controllers and the app's own subclasses of them.
+    static func isHosting(_ controller: UIViewController) -> Bool {
+        sequence(first: type(of: controller) as AnyClass, next: { class_getSuperclass($0) })
+            .contains { NSStringFromClass($0).contains("HostingController") }
+    }
+
+    /// The view a hosting controller shows, whatever its type. Hosting controllers keep it
+    /// in their hosting view.
+    static func rootView(of controller: UIViewController) -> Any? {
+        if let host = controller as? UIHostingController<AnyView> { return host.rootView }
+        var mirrors = [Mirror(reflecting: controller)]
+        for _ in 0..<8 {
+            var next: [Mirror] = []
+            for mirror in mirrors {
+                for child in mirror.children {
+                    if child.label == "rootView" || child.label == "_rootView" { return child.value }
+                    if child.label == "host" || child.label == "_host" { next.append(Mirror(reflecting: child.value)) }
+                }
+                if let parent = mirror.superclassMirror { next.append(parent) }
+            }
+            mirrors = next
+        }
+        return nil
+    }
+
+    /// An app's own hosting controller that isn't generic, such as `ProfileHost`, is named
+    /// after itself. Generic ones, like a bottom sheet wrapper, say nothing about the screen.
+    private static func ownHostName(_ typeName: String) -> String? {
+        typeName.contains("<") || typeName.contains("HostingController") ? nil : ScreenName.clean(typeName)
+    }
+
+    /// Unwraps `AnyView`, modifiers and sheet content until it reaches the app's own view.
+    /// It never looks inside stacks, lists or other layout, where it would find a part of the
+    /// screen instead of the screen.
+    static func viewName(inside value: Any, depth: Int = 0) -> String? {
+        let typeName = String(reflecting: type(of: value))
+        if let name = ScreenName.appType(in: typeName) { return name }
+        guard depth < 16, ScreenName.isWrapper(typeName) else { return nil }
+        for child in Mirror(reflecting: value).children where child.label != "modifier" {
+            if let name = viewName(inside: child.value, depth: depth + 1) { return name }
+        }
+        return nil
+    }
+
+    /// The first screen of a SwiftUI `NavigationStack`. SwiftUI shows it in a hosting controller
+    /// that hides the app's view, but the controller holding the stack still names it.
+    static func stackOwnerName(of controller: UIViewController) -> String? {
+        guard let stack = controller.parent as? UINavigationController,
+              stack.viewControllers.first === controller,
+              let owner = stack.parent,
+              isHosting(owner)
         else { return nil }
-        return ScreenName.appType(in: String(reflecting: type(of: storage)))
+        return swiftUIName(of: owner)
+    }
+
+    /// The controller and the containers it sits in, from the inside out. A screen inside a
+    /// navigation stack is presented and dismissed together with the stack around it.
+    static func lineage(of controller: UIViewController) -> [UIViewController] {
+        Array(sequence(first: controller, next: \.parent))
     }
 
     /// A presented controller that only wraps one other screen, as bottom sheet libraries do.
     /// The screen inside is the one that matters, so it gives the name.
     static func wrappedContent(of controller: UIViewController) -> UIViewController? {
         guard controller.presentingViewController != nil,
-              !String(describing: type(of: controller)).contains("HostingController"),
+              !isHosting(controller),
               controller.children.count == 1, let child = controller.children.first, !isContainer(child)
         else { return nil }
         return child
@@ -144,8 +207,8 @@ final class ScreenTracker: ObservableObject {
     /// A name for a controller that isn't tracked itself, such as the content of a wrapper.
     private static func plainName(of controller: UIViewController) -> String {
         let typeName = String(describing: type(of: controller))
-        if typeName.contains("HostingController") {
-            return swiftUIName(of: controller) ?? ScreenName.unnamed
+        if isHosting(controller) {
+            return swiftUIName(of: controller) ?? ownHostName(typeName) ?? ScreenName.unnamed
         }
         return ScreenName.clean(typeName)
     }
@@ -157,8 +220,15 @@ final class ScreenTracker: ObservableObject {
         // SwiftUI wraps its TabView and NavigationStack in hosting controllers of its own
         // (the app's root, `TabHostingController`). They hold a container, not a screen.
         if controller.children.contains(where: isContainer) { return false }
+        if let window = controller.viewIfLoaded?.window, isSystemWindow(type(of: window)) { return false }
         let parent = controller.parent
-        return parent == nil || parent is UINavigationController || parent is UITabBarController
+        if parent == nil {
+            // A controller whose view was added to the window by hand, such as a floating debug
+            // button, is not a screen. Screens are a window's root or presented.
+            guard let window = controller.viewIfLoaded?.window else { return true }
+            return window.rootViewController === controller || controller.presentingViewController != nil
+        }
+        return parent is UINavigationController || parent is UITabBarController
     }
 
     /// UIKit's own controllers, such as the ones it shows with the keyboard. App screens are
@@ -166,6 +236,12 @@ final class ScreenTracker: ObservableObject {
     static func isUIKitInternal(_ controller: UIViewController) -> Bool {
         let type = type(of: controller)
         return type != UIViewController.self && Bundle(for: type) == Bundle(for: UIViewController.self)
+    }
+
+    /// UIKit's own windows, such as the one it puts up while the keyboard animates. Apps use
+    /// `UIWindow` or their own subclasses of it.
+    static func isSystemWindow(_ type: UIWindow.Type) -> Bool {
+        type != UIWindow.self && Bundle(for: type) == Bundle(for: UIWindow.self)
     }
 
     private static func isContainer(_ controller: UIViewController) -> Bool {

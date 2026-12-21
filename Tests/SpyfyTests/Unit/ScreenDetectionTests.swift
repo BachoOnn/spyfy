@@ -59,4 +59,13 @@ final class ScreenDetectionTests: XCTestCase {
         XCTAssertFalse(ScreenTracker.isScreen(UIReferenceLibraryViewController(term: "word")))
         XCTAssertTrue(ScreenTracker.isScreen(UIViewController()), "a plain UIViewController can be an app screen")
     }
+
+    func testUIKitsOwnWindowsHoldNoScreens() throws {
+        let snapshot = try XCTUnwrap(NSClassFromString("_UISnapshotWindow") as? UIWindow.Type)
+        XCTAssertTrue(ScreenTracker.isSystemWindow(snapshot))
+        XCTAssertFalse(ScreenTracker.isSystemWindow(UIWindow.self))
+        XCTAssertFalse(ScreenTracker.isSystemWindow(AppWindow.self))
+    }
 }
+
+private final class AppWindow: UIWindow {}

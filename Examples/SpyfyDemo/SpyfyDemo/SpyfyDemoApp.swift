@@ -42,6 +42,7 @@ final class Demo: ObservableObject {
     @Published var path: [String] = []
     @Published var showsSheet = false
     @Published var showsCover = false
+    @Published var showsPicker = false
     weak var uiKitNavigation: UINavigationController?
 }
 

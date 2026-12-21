@@ -42,23 +42,96 @@ enum ScreenName {
         "SwiftUI", "SwiftUICore", "Swift", "UIKit", "UIKitCore", "Foundation", "CoreGraphics", "Combine",
     ]
 
-    /// The first type from the app itself inside a fully qualified type name, skipping SwiftUI's
-    /// own wrappers: `SwiftUI.ModifiedContent<MyApp.ProfileView, SwiftUI._PaddingLayout>` gives
-    /// `ProfileView`. `nil` when only framework types are inside.
+    /// A type name split into its parts: `SwiftUI.ModifiedContent<MyApp.Card, SwiftUI._PaddingLayout>`
+    /// has the name `SwiftUI.ModifiedContent` and two arguments.
+    struct TypeNode: Equatable {
+        let name: String
+        let arguments: [TypeNode]
+    }
+
+    /// The app's own view a fully qualified SwiftUI type shows, looking only where the screen
+    /// itself sits: the content of `ModifiedContent`, the root of a `NavigationStack`, the
+    /// view inside `AnyView` storage or a hosting controller. Views inside stacks, modifiers,
+    /// environment objects and presented sheets are never used. `nil` when it can't tell.
     static func appType(in reflectedName: String) -> String? {
+        screen(in: parse(reflectedName))
+    }
+
+    /// Like `appType(in:)`, for a hosting controller's type. An app's own generic hosting
+    /// controller, such as `MyApp.SheetHost<MyApp.Card>`, is named after its content.
+    static func appType(inController reflectedName: String) -> String? {
+        let root = parse(reflectedName)
+        if ownName(root.name) != nil { return root.arguments.first.flatMap(screen) }
+        return screen(in: root)
+    }
+
+    static func parse(_ reflectedName: String) -> TypeNode {
         // Types declared inside a function read `MyApp.(unknown context at $1a2b).Name`.
-        let name = reflectedName.replacingOccurrences(
+        let text = Array(reflectedName.replacingOccurrences(
             of: #"\(unknown context at \$[0-9a-f]+\)\."#, with: "", options: .regularExpression
-        )
-        let tokens = name.split { "<>, ()[]:?".contains($0) }
-        for token in tokens {
-            let parts = token.split(separator: ".")
-            guard parts.count > 1, !frameworkModules.contains(String(parts[0])) else { continue }
-            let typeName = parts.dropFirst().joined(separator: ".")
-            if typeName.hasPrefix("_") { continue }
-            return typeName
+        ))
+        var index = 0
+        return node(in: text, at: &index)
+    }
+
+    private static func node(in text: [Character], at index: inout Int) -> TypeNode {
+        var name = ""
+        var arguments: [TypeNode] = []
+        var parentheses = 0
+        while index < text.count {
+            let character = text[index]
+            if parentheses == 0 {
+                if character == "<" {
+                    index += 1
+                    arguments.append(node(in: text, at: &index))
+                    while index < text.count, text[index] == "," {
+                        index += 1
+                        arguments.append(node(in: text, at: &index))
+                    }
+                    index += 1 // The closing ">".
+                    continue
+                }
+                let isArrow = character == ">" && name.last == "-"
+                if character == ",", !isArrow { break }
+                if character == ">", !isArrow { break }
+            }
+            if character == "(" { parentheses += 1 }
+            if character == ")" { parentheses -= 1 }
+            name.append(character)
+            index += 1
+        }
+        return TypeNode(name: name.trimmingCharacters(in: .whitespaces), arguments: arguments)
+    }
+
+    private static func screen(in node: TypeNode) -> String? {
+        if let own = ownName(node.name) { return own }
+        guard node.name.hasPrefix("SwiftUI.") else { return nil }
+        let type = node.name.split(separator: ".").last.map(String.init) ?? node.name
+        // The page of a `navigationDestination` and lazily built roots: the view comes last.
+        if type == "NavigationStack" || type.hasSuffix("LazyView") { return node.arguments.last.flatMap(screen) }
+        if type.hasSuffix("PresentationModifier") { return nil }
+        // An `if`/`else`: the name alone can't tell which branch is showing.
+        if type == "_ConditionalContent" { return nil }
+        if type == "ModifiedContent" || type == "Group" || type.contains("HostingController")
+            || type.contains("AnyView") || type.contains("Content") {
+            return node.arguments.first.flatMap(screen)
         }
         return nil
+    }
+
+    /// `MyApp.Settings.ListView` gives `Settings.ListView`; framework and private types give nil.
+    private static func ownName(_ name: String) -> String? {
+        let parts = name.split(separator: ".")
+        guard parts.count > 1, !frameworkModules.contains(String(parts[0])),
+              let last = parts.last, !last.hasPrefix("_")
+        else { return nil }
+        return parts.dropFirst().joined(separator: ".")
+    }
+
+    /// SwiftUI types that only wrap another view, such as `AnyView` and `ModifiedContent`.
+    static func isWrapper(_ reflectedName: String) -> Bool {
+        let outer = reflectedName.prefix { $0 != "<" }
+        return outer.hasPrefix("SwiftUI.") && (outer.contains("AnyView") || outer.contains("Content"))
     }
 
     /// Keyboard and other private system controllers that are not real screens.

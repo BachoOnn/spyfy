@@ -24,6 +24,8 @@ enum Autoplay {
             ("dismiss ComposeView", { demo.showsSheet = false }),
             ("full screen PlayerView", { demo.showsCover = true }),
             ("dismiss PlayerView", { demo.showsCover = false }),
+            ("cover with a stack AccountPickerView", { demo.showsPicker = true }),
+            ("dismiss AccountPickerView", { demo.showsPicker = false }),
             ("tab to UIKit", { demo.tab = .uiKit }),
             ("push MessageViewController", { demo.uiKitNavigation?.pushViewController(MessageViewController(), animated: true) }),
             ("pop MessageViewController", { demo.uiKitNavigation?.popViewController(animated: true) }),

@@ -18,6 +18,9 @@ struct SwiftUITab: View {
         }
         .sheet(isPresented: $demo.showsSheet) { ComposeView() }
         .fullScreenCover(isPresented: $demo.showsCover) { PlayerView() }
+        .fullScreenCover(isPresented: $demo.showsPicker) {
+            NavigationStack { AccountPickerView() }
+        }
     }
 }
 
@@ -29,6 +32,7 @@ struct HomeView: View {
             Button("Push an article") { demo.path.append("article") }
             Button("Open a sheet") { demo.showsSheet = true }
             Button("Open full screen") { demo.showsCover = true }
+            Button("Pick an account") { demo.showsPicker = true }
         }
         .navigationTitle("Home")
         .spyfy("HomeView")
@@ -51,6 +55,19 @@ struct ComposeView: View {
             Text("A sheet. Swipe down or tap Close.")
             Button("Close") { dismiss() }
         }
+    }
+}
+
+/// A full screen cover with its own navigation stack, and no `.spyfy` tag.
+struct AccountPickerView: View {
+    @EnvironmentObject private var demo: Demo
+
+    var body: some View {
+        List {
+            NavigationLink("Business account") { Text("Account details").navigationTitle("Account") }
+            Button("Close") { demo.showsPicker = false }
+        }
+        .navigationTitle("Select account")
     }
 }
 
