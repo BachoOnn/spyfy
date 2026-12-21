@@ -117,12 +117,19 @@ final class ScreenTracker: ObservableObject {
     /// Containers, wrappers around containers, alerts, and child controllers embedded inside
     /// other screens are not screens.
     static func isScreen(_ controller: UIViewController) -> Bool {
-        if isContainer(controller) || controller is UIAlertController { return false }
+        if isContainer(controller) || controller is UIAlertController || isUIKitInternal(controller) { return false }
         // SwiftUI wraps its TabView and NavigationStack in hosting controllers of its own
         // (the app's root, `TabHostingController`). They hold a container, not a screen.
         if controller.children.contains(where: isContainer) { return false }
         let parent = controller.parent
         return parent == nil || parent is UINavigationController || parent is UITabBarController
+    }
+
+    /// UIKit's own controllers, such as the ones it shows with the keyboard. App screens are
+    /// never built into UIKit. A plain `UIViewController` still counts, apps use it as a screen.
+    static func isUIKitInternal(_ controller: UIViewController) -> Bool {
+        let type = type(of: controller)
+        return type != UIViewController.self && Bundle(for: type) == Bundle(for: UIViewController.self)
     }
 
     private static func isContainer(_ controller: UIViewController) -> Bool {

@@ -24,6 +24,8 @@ final class SpyfyWindow: UIWindow {
 enum Overlay {
     private static var buttonWindow: SpyfyWindow?
     private static var mapWindow: SpyfyWindow?
+    /// The app's key window before the map opened. It gets its keyboard focus back on close.
+    private static weak var appKeyWindow: UIWindow?
     private static var observer: NSObjectProtocol?
 
     /// Shows the button now if the app has an active scene, otherwise as soon as one is active.
@@ -43,7 +45,9 @@ enum Overlay {
         window.windowLevel = .alert + 2
         window.rootViewController = clearHost(MapView(tracker: .shared, onClose: closeMap))
         window.alpha = 0
-        window.isHidden = false
+        appKeyWindow = scene.windows.first { $0.isKeyWindow }
+        // Key, so search can bring up the keyboard.
+        window.makeKeyAndVisible()
         mapWindow = window
         buttonWindow?.isHidden = true
         UIView.animate(withDuration: 0.25) { window.alpha = 1 }
@@ -54,6 +58,7 @@ enum Overlay {
         UIView.animate(withDuration: 0.2, animations: { window.alpha = 0 }) { _ in
             window.isHidden = true
             mapWindow = nil
+            appKeyWindow?.makeKey()
             buttonWindow?.isHidden = false
         }
     }
@@ -74,6 +79,12 @@ enum Overlay {
         window.rootViewController = clearHost(FloatingButton(position: button, action: openMap))
         window.isHidden = false
         buttonWindow = window
+        installShake()
+    }
+
+    /// Shaking the device opens the map too.
+    private static func installShake() {
+        _ = ShakeSwizzle.install
     }
 
     private static func clearHost(_ view: some View) -> UIViewController {

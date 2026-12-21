@@ -41,13 +41,11 @@ struct MapLayout {
 
         // Each screen hangs under the screen it was first opened from.
         var parent: [String: (name: String, kind: ScreenEvent.Kind)] = [:]
-        for edge in graph.edges where edge.to != section && parent[edge.to] == nil && names.contains(edge.from) {
-            parent[edge.to] = (edge.from, edge.kind)
-        }
         var children: [String: [String]] = [:]
         for name in names where name != section {
-            guard let opener = parent[name]?.name else { continue }
-            children[opener, default: []].append(name)
+            guard let opener = graph.opener(of: name), names.contains(opener.screen) else { continue }
+            parent[name] = (opener.screen, opener.kind)
+            children[opener.screen, default: []].append(name)
         }
 
         // Rows by distance from the tab's first screen, siblings kept together.

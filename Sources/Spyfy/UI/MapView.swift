@@ -14,14 +14,20 @@ struct MapView: View {
 
     @State private var pickedTab: Int?
     @State private var showsInfo = false
+    @State private var opened: OpenedScreen?
+    @State private var searching = false
+    @State private var query = ""
+    @State private var glowing: String?
+    @State private var scrollTarget: ScrollTarget?
+    @FocusState private var searchFocused: Bool
 
     private var graph: ScreenGraph { tracker.graph }
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if searching { searchHeader } else { header }
             if !tracker.tabs.isEmpty {
-                TabBarNode(tabs: tracker.tabs, picked: shownTab, visited: Set(tracker.tabIndex.values)) { pickedTab = $0 }
+                TabBarNode(tabs: tracker.tabs, picked: shownTab, visited: Set(tracker.tabIndex.values), onPick: pick)
                     .padding(.top, 20)
             }
             GeometryReader { proxy in
@@ -30,33 +36,115 @@ struct MapView: View {
                         content(width: proxy.size.width)
                             .padding(.bottom, 60)
                     }
-                    .onAppear {
-                        if let current = graph.current { scroller.scrollTo(current, anchor: .center) }
+                    .onChange(of: scrollTarget) { target in
+                        guard let target else { return }
+                        withAnimation(.easeInOut(duration: 0.35)) { scroller.scrollTo(target.name, anchor: .center) }
                     }
                 }
             }
         }
+        .overlay(alignment: .top) { if searching { results } }
         .background(Palette.background.ignoresSafeArea())
         .foregroundStyle(Palette.text)
         .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showsInfo) { InfoSheet() }
+        .sheet(item: $opened) { screen in
+            ScreenSheet(graph: graph, name: screen.name, tab: tabName(ofScreen: screen.name),
+                        tabCount: tracker.tabs.count, tabNumber: tabNumber(ofScreen: screen.name))
+        }
+        .task {
+            if let current = graph.current { scrollTarget = ScrollTarget(name: current) }
+        }
     }
 
     // MARK: - Parts
 
     private var header: some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Screens").font(.system(size: 30, weight: .bold)).tracking(-0.9)
                 Text(graph.nodes.count == 1 ? "1 screen" : "\(graph.nodes.count) screens")
                     .font(.system(size: 13.5)).foregroundStyle(Palette.secondary)
             }
             Spacer()
+            RoundButton(symbol: "magnifyingglass", label: "Find a screen") {
+                searching = true
+                searchFocused = true
+            }
             RoundButton(symbol: "info", label: "How to read the map") { showsInfo = true }
             RoundButton(symbol: "xmark", label: "Close") { onClose() }
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)
+    }
+
+    private var searchHeader: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Palette.secondary)
+                TextField("Find a screen", text: $query)
+                    .font(.system(size: 16))
+                    .focused($searchFocused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { if let first = graph.search(query).first { jump(to: first.name) } }
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Color(hex: 0x4A4E5E))
+                    }
+                    .accessibilityLabel("Clear")
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .background(Capsule().fill(Color(hex: 0x1E2130)))
+            .overlay(Capsule().stroke(Color(hex: 0x8FA3FF, opacity: 0.55), lineWidth: 1.5))
+            Button("Cancel", action: endSearch)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color(hex: 0xB4C3FF))
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        let hits = graph.search(query)
+        ZStack(alignment: .top) {
+            Color(hex: 0x05060A, opacity: 0.66).ignoresSafeArea().onTapGesture(perform: endSearch)
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(resultsTitle(hits))
+                        .font(.system(size: 11.5, weight: .semibold)).tracking(0.6)
+                        .foregroundStyle(Palette.secondary)
+                        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(hits, id: \.name) { node in
+                                SearchRow(node: node, query: query, graph: graph, tab: tabName(ofScreen: node.name),
+                                          color: tabNumber(ofScreen: node.name).map { Palette.tabColor($0 - 1) } ?? Palette.tabColors[0]) {
+                                    jump(to: node.name)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 58 * 5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Text(hits.isEmpty ? "Only screens you opened are on the map." : "Tap one to jump to it on the map.")
+                        .font(.system(size: 12)).foregroundStyle(Color(hex: 0x6F7486))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .top) { Divider().overlay(Color.white.opacity(0.06)) }
+                }
+                .background(RoundedRectangle(cornerRadius: 20).fill(Color(hex: 0x171A24)))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.1), lineWidth: 1))
+                .shadow(color: .black.opacity(0.5), radius: 25, y: 20)
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.top, 70)
     }
 
     @ViewBuilder
@@ -66,29 +154,148 @@ struct MapView: View {
         } else if tracker.tabs.isEmpty {
             VStack(spacing: 40) {
                 ForEach(graph.sections, id: \.self) { section in
-                    TreeView(layout: MapLayout(graph: graph, section: section, width: width),
-                             current: graph.current, color: Palette.tabColors[0], linkX: nil)
+                    tree(section: section, width: width, color: Palette.tabColors[0], linkX: nil)
                 }
             }
             .padding(.top, 28)
         } else if let tab = shownTab, let section = section(of: tab) {
-            TreeView(layout: MapLayout(graph: graph, section: section, width: width),
-                     current: graph.current, color: Palette.tabColor(tab),
-                     linkX: TabBarNode.centerX(of: tab, count: tracker.tabs.count, width: width))
+            tree(section: section, width: width, color: Palette.tabColor(tab),
+                 linkX: TabBarNode.centerX(of: tab, count: tracker.tabs.count, width: width))
         } else {
             Note(text: "You haven't opened this tab yet. Open it in your app and its screens show up here.")
         }
     }
 
+    private func tree(section: String, width: CGFloat, color: Color, linkX: CGFloat?) -> some View {
+        TreeView(layout: MapLayout(graph: graph, section: section, width: width),
+                 current: graph.current, glowing: glowing, color: color, linkX: linkX) { opened = OpenedScreen(name: $0) }
+    }
+
+    // MARK: - Actions
+
+    /// Picking the tab that is already shown scrolls back to where you are.
+    private func pick(_ tab: Int) {
+        if tab == shownTab, let current = graph.current, tabNumber(ofScreen: current) == tab + 1 {
+            scrollTarget = ScrollTarget(name: current)
+        }
+        pickedTab = tab
+    }
+
+    /// Shows the screen's tab, scrolls to it and makes it glow for a moment.
+    private func jump(to name: String) {
+        endSearch()
+        if let number = tabNumber(ofScreen: name) { pickedTab = number - 1 }
+        glowing = name
+        DispatchQueue.main.async { scrollTarget = ScrollTarget(name: name) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            if glowing == name { withAnimation { glowing = nil } }
+        }
+    }
+
+    private func endSearch() {
+        searchFocused = false
+        searching = false
+        query = ""
+    }
+
+    // MARK: - Tabs
+
     /// The tab the user picked, or the tab the app is showing now.
     private var shownTab: Int? {
         if let pickedTab { return pickedTab }
-        guard let current = graph.current, let section = graph.node(current)?.section else { return nil }
-        return tracker.tabIndex[section]
+        guard let current = graph.current else { return nil }
+        return tabNumber(ofScreen: current).map { $0 - 1 }
     }
 
     private func section(of tab: Int) -> String? {
         tracker.tabIndex.first { $0.value == tab }?.key
+    }
+
+    /// The screen's tab, counted from 1.
+    private func tabNumber(ofScreen name: String) -> Int? {
+        graph.node(name).flatMap { tracker.tabIndex[$0.section] }.map { $0 + 1 }
+    }
+
+    private func tabName(ofScreen name: String) -> String? {
+        guard let number = tabNumber(ofScreen: name), number <= tracker.tabs.count else { return nil }
+        let title = tracker.tabs[number - 1].title
+        return title.isEmpty ? "tab \(number)" : title
+    }
+
+    private func resultsTitle(_ hits: [ScreenGraph.Node]) -> String {
+        if hits.isEmpty { return "NO SCREENS FOUND" }
+        let tabs = Set(hits.map(\.section)).count
+        let screens = hits.count == 1 ? "1 SCREEN" : "\(hits.count) SCREENS"
+        guard !tracker.tabs.isEmpty else { return screens }
+        return screens + (tabs == 1 ? " IN 1 TAB" : " IN \(tabs) TABS")
+    }
+}
+
+private struct OpenedScreen: Identifiable {
+    let name: String
+    var id: String { name }
+}
+
+/// A request to scroll to a screen. A new one scrolls again, even to the same screen.
+private struct ScrollTarget: Equatable {
+    let name: String
+    let id = UUID()
+}
+
+/// One search result: how the screen opened, its name with the match in bold, and where it lives.
+private struct SearchRow: View {
+    let node: ScreenGraph.Node
+    let query: String
+    let graph: ScreenGraph
+    let tab: String?
+    let color: Color
+    let action: () -> Void
+
+    var body: some View {
+        let kind = graph.opener(of: node.name)?.kind ?? .root
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(Palette.mark(kind))
+                    .font(.system(size: 13, weight: .heavy))
+                    .foregroundStyle(kind == .root ? color : Palette.line(kind).color)
+                    .frame(width: 30, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(kind == .root ? color.opacity(0.2) : Palette.chip(kind)))
+                VStack(alignment: .leading, spacing: 2) {
+                    highlighted.font(.system(size: 15)).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Circle().fill(color).frame(width: 7, height: 7)
+                        Text(whereText).font(.system(size: 12)).foregroundStyle(Palette.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color(hex: 0x6F7486))
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 58)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) { Divider().overlay(Color.white.opacity(0.06)) }
+    }
+
+    private var highlighted: Text {
+        let name = node.name
+        guard let range = name.range(of: query.trimmingCharacters(in: .whitespaces), options: .caseInsensitive) else {
+            return Text(name).foregroundColor(Color(hex: 0xC9CCD8))
+        }
+        return Text(name[..<range.lowerBound]).foregroundColor(Color(hex: 0xC9CCD8))
+            + Text(name[range]).bold().foregroundColor(.white)
+            + Text(name[range.upperBound...]).foregroundColor(Color(hex: 0xC9CCD8))
+    }
+
+    private var whereText: String {
+        let place = tab.map { "\($0) tab" }
+        guard let opened = graph.opener(of: node.name) else {
+            return [place, "first screen"].compactMap { $0 }.joined(separator: " · ")
+        }
+        let how = "\(Palette.label(opened.kind)) from \(opened.screen)"
+        return [place, how].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -163,9 +370,12 @@ struct TabBarNode: View {
 struct TreeView: View {
     let layout: MapLayout
     let current: String?
+    /// A screen to light up for a moment, after jumping to it from search.
+    let glowing: String?
     let color: Color
     /// Where the tab bar button sits, to draw the dotted link down to the first screen.
     let linkX: CGFloat?
+    let onTap: (String) -> Void
 
     private static let top: CGFloat = 36
 
@@ -200,7 +410,10 @@ struct TreeView: View {
                 }
             }
             ForEach(layout.boxes, id: \.name) { box in
-                ScreenBox(box: box, isCurrent: box.name == current, color: color)
+                Button { onTap(box.name) } label: {
+                    ScreenBox(box: box, isCurrent: box.name == current, isGlowing: box.name == glowing, color: color)
+                }
+                .buttonStyle(.plain)
                     .frame(width: box.frame.width, height: box.frame.height)
                     .offset(x: box.frame.minX, y: box.frame.minY + Self.top)
                     .id(box.name)
@@ -215,6 +428,7 @@ struct TreeView: View {
 struct ScreenBox: View {
     let box: MapLayout.Box
     let isCurrent: Bool
+    let isGlowing: Bool
     let color: Color
 
     var body: some View {
@@ -227,7 +441,8 @@ struct ScreenBox: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(
                     isCurrent ? color : isRoot ? color.opacity(0.2) : Palette.chip(box.kind)
                 ))
-            Text(box.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+            Text(box.name).font(.system(size: 13, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.tail)
             Spacer(minLength: 0)
             Text(isCurrent ? "you" : "\(box.visits)×")
                 .font(.system(size: 11, weight: .medium))
@@ -242,7 +457,10 @@ struct ScreenBox: View {
             isCurrent ? color.opacity(0.2) : isRoot ? color.opacity(0.53) : Color.white.opacity(0.1),
             lineWidth: isCurrent ? 5 : isRoot ? 1.5 : 1
         ))
-        .shadow(color: isCurrent ? color.opacity(0.33) : .clear, radius: 13)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(isGlowing ? color : .clear, lineWidth: 2))
+        .shadow(color: isCurrent || isGlowing ? color.opacity(isGlowing ? 0.7 : 0.33) : .clear, radius: isGlowing ? 18 : 13)
+        .scaleEffect(isGlowing ? 1.04 : 1)
+        .animation(.easeOut(duration: 0.25), value: isGlowing)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
     }

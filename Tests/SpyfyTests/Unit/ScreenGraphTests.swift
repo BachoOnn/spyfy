@@ -113,4 +113,10 @@ final class ScreenGraphTests: XCTestCase {
         ])
         XCTAssertEqual(map.current, "HomeView")
     }
+
+    func testReappearOfUnknownScreenKeepsCurrent() {
+        let map = graph([(.root, "Home"), (.reappear, "SomeSystemController")])
+        XCTAssertEqual(map.current, "Home")
+        XCTAssertNil(map.node("SomeSystemController"))
+    }
 }

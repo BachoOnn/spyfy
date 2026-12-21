@@ -74,7 +74,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 Call it before your first screen appears. If you start it later, Spyfy treats the first screen it sees as the starting one.
 
-Run the app and move around. A small round button floats above your app: tap it to open the screen map, or drag it to either side. The map shows your app's tab bar on top; tap a tab to see every screen you opened in it, and how each one was opened. The white screen is where you are now, and the **i** button explains the rest.
+Run the app and move around. A small round button floats above your app: tap it to open the screen map, or drag it to either side. The map shows your app's tab bar on top; tap a tab to see every screen you opened in it, and how each one was opened. The white screen is where you are now. Tap any screen to see where it lives and how you got there, in plain words. Use the search button to find a screen in any tab, and the **i** button explains the rest. Shaking the device opens the map too.
 
 Every screen change also shows up in Xcode's console:
 
@@ -149,9 +149,9 @@ Never ship this to the App Store.
 - [x] Record pushes, pops, sheets, full screen covers, dismissals and tab switches, in SwiftUI and UIKit
 - [x] A map of the screens you visited, one tab at a time
 - [x] A floating button that opens the map
-- [ ] Shake to open the map
-- [ ] Search for a screen in any tab
-- [ ] Tap a screen to see where it lives and how you got there, in plain English
+- [x] Shake to open the map
+- [x] Search for a screen in any tab
+- [x] Tap a screen to see where it lives and how you got there, in plain English
 - [ ] A leak check: flag screens that stay in memory after you leave them, and point to the reason when possible
 - [ ] Export the map
 

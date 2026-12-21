@@ -53,4 +53,10 @@ final class ScreenDetectionTests: XCTestCase {
         XCTAssertFalse(ScreenTracker.isScreen(UIAlertController(title: "Hi", message: nil, preferredStyle: .alert)))
         XCTAssertFalse(ScreenTracker.isScreen(UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)))
     }
+
+    func testUIKitsOwnControllersAreNotScreens() {
+        XCTAssertFalse(ScreenTracker.isScreen(UIInputViewController()))
+        XCTAssertFalse(ScreenTracker.isScreen(UIReferenceLibraryViewController(term: "word")))
+        XCTAssertTrue(ScreenTracker.isScreen(UIViewController()), "a plain UIViewController can be an app screen")
+    }
 }

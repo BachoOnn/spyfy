@@ -47,6 +47,11 @@ struct ScreenGraph {
         nodes.first { $0.name == name }
     }
 
+    /// The screen this one was first opened from, and how. `nil` for the first screen of a tab.
+    func opener(of name: String) -> (screen: String, kind: ScreenEvent.Kind)? {
+        openedFrom[name]
+    }
+
     mutating func add(_ event: ScreenEvent) {
         let screen = event.screen
         switch event.kind {
@@ -67,7 +72,10 @@ struct ScreenGraph {
             }
             visit(screen, date: event.date, section: node(from)?.section ?? from)
             link(from, to: screen, kind: event.kind)
-            if openedFrom[screen] == nil { openedFrom[screen] = (from, event.kind) }
+            // A tab's first screen stays at the top of its tree, even if it's opened again from below.
+            if openedFrom[screen] == nil, sections.contains(screen) == false {
+                openedFrom[screen] = (from, event.kind)
+            }
             current = screen
 
         case .pop:
@@ -83,7 +91,8 @@ struct ScreenGraph {
             if let presenter = openedFrom[top]?.screen { current = presenter }
 
         case .reappear:
-            current = screen
+            // Only a screen already on the map can come back.
+            if node(screen) != nil { current = screen }
         }
     }
 
