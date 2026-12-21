@@ -5,6 +5,7 @@
 //  Created by BOniani on 21/12/2026.
 //
 
+import QuickLook
 import Spyfy
 import SwiftUI
 
@@ -21,6 +22,7 @@ struct SwiftUITab: View {
         .fullScreenCover(isPresented: $demo.showsPicker) {
             NavigationStack { AccountPickerView() }
         }
+        .quickLookPreview($demo.receipt)
     }
 }
 
@@ -33,6 +35,7 @@ struct HomeView: View {
             Button("Open a sheet") { demo.showsSheet = true }
             Button("Open full screen") { demo.showsCover = true }
             Button("Pick an account") { demo.showsPicker = true }
+            Button("Preview a receipt") { demo.receipt = Receipt.url }
         }
         .navigationTitle("Home")
         .spyfy("HomeView")

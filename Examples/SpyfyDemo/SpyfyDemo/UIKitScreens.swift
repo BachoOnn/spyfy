@@ -37,6 +37,7 @@ final class InboxViewController: UIViewController {
             button("Open a bottom sheet") { [weak self] in
                 self?.present(BottomSheetContainer(content: AmountViewController()), animated: true)
             },
+            button("Preview a receipt") { [weak self] in self?.present(Receipt.previewController(), animated: true) },
             button("Sign out") { [weak self] in Session.signOut(from: self?.view) },
         ])
         stack.axis = .vertical

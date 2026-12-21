@@ -5,6 +5,8 @@
 //  Created by BOniani on 21/12/2026.
 //
 
+import QuickLook
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Spyfy
@@ -65,6 +67,24 @@ final class ScreenDetectionTests: XCTestCase {
         XCTAssertTrue(ScreenTracker.isSystemWindow(snapshot))
         XCTAssertFalse(ScreenTracker.isSystemWindow(UIWindow.self))
         XCTAssertFalse(ScreenTracker.isSystemWindow(AppWindow.self))
+    }
+
+    func testPartsOfApplesScreensAreNotScreens() {
+        XCTAssertTrue(ScreenTracker.isFromAppleFramework(QLPreviewController.self))
+        XCTAssertFalse(ScreenTracker.isFromAppleFramework(UIViewController.self), "UIKit holds app screens")
+        XCTAssertFalse(ScreenTracker.isFromAppleFramework(UIHostingController<EmptyView>.self), "so does SwiftUI")
+        XCTAssertFalse(ScreenTracker.isFromAppleFramework(AppWindow.self))
+
+        // QuickLook puts its own navigation stack inside the preview, starting with a placeholder.
+        let preview = QLPreviewController()
+        let placeholder = UIViewController()
+        let inner = UINavigationController(rootViewController: placeholder)
+        preview.addChild(inner)
+        inner.didMove(toParent: preview)
+        _ = UINavigationController(rootViewController: preview)
+
+        XCTAssertTrue(ScreenTracker.isScreen(preview), "the preview itself is a screen")
+        XCTAssertFalse(ScreenTracker.isScreen(placeholder), "what QuickLook builds inside is part of it")
     }
 
     func testScreenWithTabsInsideIsOneScreen() {

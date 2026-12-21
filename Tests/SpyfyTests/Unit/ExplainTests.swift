@@ -76,4 +76,10 @@ final class ExplainTests: XCTestCase {
         UIView().motionEnded(.remoteControlBeginSeekingForward, with: nil)
         XCTAssertTrue(UIWindow().responds(to: #selector(UIWindow.spyfy_motionEnded(_:with:))))
     }
+
+    @MainActor
+    func testVoiceOverCountsOpensInPlainWords() {
+        XCTAssertEqual(ScreenBox.spoken(name: "Inbox", kind: .push, visits: 1, isCurrent: false), "Inbox, pushed, opened once")
+        XCTAssertEqual(ScreenBox.spoken(name: "Home", kind: .root, visits: 3, isCurrent: true), "Home, first screen, opened 3 times, you are here")
+    }
 }

@@ -114,11 +114,12 @@ final class ScreenTracker: ObservableObject {
         guard !ScreenName.isSystem(typeName) else { return nil }
 
         let name: String
-        if let content = Self.wrappedContent(of: controller) {
-            name = Self.plainName(of: content)
-        } else if Self.isHosting(controller) {
+        if Self.isHosting(controller) {
             name = takeTag() ?? Self.swiftUIName(of: controller) ?? Self.stackOwnerName(of: controller)
-                ?? Self.ownHostName(typeName) ?? ScreenName.unnamed
+                ?? Self.ownHostName(typeName) ?? Self.appleContent(of: controller).map(Self.plainName)
+                ?? ScreenName.unnamed
+        } else if let content = Self.wrappedContent(of: controller) {
+            name = Self.plainName(of: content)
         } else {
             name = ScreenName.clean(typeName)
         }
@@ -218,10 +219,16 @@ final class ScreenTracker: ObservableObject {
     /// The screen inside is the one that matters, so it gives the name.
     static func wrappedContent(of controller: UIViewController) -> UIViewController? {
         guard controller.presentingViewController != nil,
-              !isHosting(controller),
               controller.children.count == 1, let child = controller.children.first, !isContainer(child)
         else { return nil }
         return child
+    }
+
+    /// Apple's own controller shown by a SwiftUI cover, as `.quickLookPreview` shows
+    /// `QLPreviewController`. The cover holds no app view to name it, so this one does.
+    static func appleContent(of controller: UIViewController) -> UIViewController? {
+        guard let content = wrappedContent(of: controller) else { return nil }
+        return isFromAppleFramework(type(of: content)) || isUIKitInternal(content) ? content : nil
     }
 
     /// A name for a controller that isn't tracked itself, such as the content of a wrapper.
@@ -239,12 +246,17 @@ final class ScreenTracker: ObservableObject {
         if isContainer(controller) || controller is UIAlertController || isUIKitInternal(controller) { return false }
         // SwiftUI wraps its TabView and NavigationStack in hosting controllers of its own
         // (the app's root, `TabHostingController`). They hold a container, not a screen. A
-        // page of a navigation stack is still a screen when it has tabs or pages inside it.
-        if controller.children.contains(where: isContainer), !(controller.parent is UINavigationController) {
+        // page of a navigation stack is still a screen when it has tabs or pages inside it, and
+        // so is an Apple screen with its own stack inside, such as `QLPreviewController`.
+        if controller.children.contains(where: isContainer), !(controller.parent is UINavigationController),
+           !isFromAppleFramework(type(of: controller)) {
             return false
         }
-        // Tabs or pages inside a screen are parts of that screen.
-        if lineage(of: controller).dropFirst().contains(where: { !isContainer($0) && $0.parent is UINavigationController }) {
+        // Tabs or pages inside a screen are parts of that screen, and so is everything Apple's
+        // own screens build inside them, such as the views of a QuickLook preview.
+        if lineage(of: controller).dropFirst().contains(where: {
+            (!isContainer($0) && $0.parent is UINavigationController) || isFromAppleFramework(type(of: $0))
+        }) {
             return false
         }
         if let window = controller.viewIfLoaded?.window, isSystemWindow(type(of: window)) { return false }
@@ -263,6 +275,15 @@ final class ScreenTracker: ObservableObject {
     static func isUIKitInternal(_ controller: UIViewController) -> Bool {
         let type = type(of: controller)
         return type != UIViewController.self && Bundle(for: type) == Bundle(for: UIViewController.self)
+    }
+
+    /// Controllers from Apple's frameworks other than UIKit and SwiftUI, such as
+    /// `QLPreviewController`. UIKit and SwiftUI controllers hold the app's own screens.
+    static func isFromAppleFramework(_ type: AnyClass) -> Bool {
+        let bundle = Bundle(for: type)
+        return bundle != Bundle(for: UIViewController.self)
+            && bundle != Bundle(for: UIHostingController<EmptyView>.self)
+            && bundle.bundlePath.contains("/System/Library/")
     }
 
     /// UIKit's own windows, such as the one it puts up while the keyboard animates. Apps use

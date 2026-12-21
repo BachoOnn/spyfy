@@ -26,6 +26,8 @@ enum Autoplay {
             ("dismiss PlayerView", { demo.showsCover = false }),
             ("cover with a stack AccountPickerView", { demo.showsPicker = true }),
             ("dismiss AccountPickerView", { demo.showsPicker = false }),
+            ("file preview QLPreviewController", { demo.receipt = Receipt.url }),
+            ("dismiss QLPreviewController", { demo.receipt = nil }),
             ("tab to UIKit", { demo.tab = .uiKit }),
             ("push MessageViewController", { demo.uiKitNavigation?.pushViewController(MessageViewController(), animated: true) }),
             ("pop MessageViewController", { demo.uiKitNavigation?.popViewController(animated: true) }),

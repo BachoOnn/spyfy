@@ -43,6 +43,7 @@ final class Demo: ObservableObject {
     @Published var showsSheet = false
     @Published var showsCover = false
     @Published var showsPicker = false
+    @Published var receipt: URL?
     weak var uiKitNavigation: UINavigationController?
 }
 

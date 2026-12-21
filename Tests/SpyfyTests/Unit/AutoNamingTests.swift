@@ -5,6 +5,7 @@
 //  Created by BOniani on 21/12/2026.
 //
 
+import QuickLook
 import SwiftUI
 import XCTest
 @testable import Spyfy
@@ -197,6 +198,41 @@ final class AutoNamingTests: XCTestCase {
         let host = UIHostingController(rootView: AnyView(PaymentView().padding()))
         XCTAssertEqual(ScreenTracker.swiftUIName(of: host), "PaymentView")
         XCTAssertNil(ScreenTracker.swiftUIName(of: UIHostingController(rootView: AnyView(Text("Hi")))))
+    }
+
+    @MainActor
+    func testSwiftUICoverAroundApplesControllerIsNamedAfterIt() {
+        // `.quickLookPreview` presents a hosting controller whose only child is the preview.
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let base = UIViewController()
+        window.rootViewController = base
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let cover = UIHostingController(rootView: EmptyView())
+        let preview = QLPreviewController()
+        cover.addChild(preview)
+        preview.didMove(toParent: cover)
+        base.present(cover, animated: false)
+        XCTAssertTrue(ScreenTracker.appleContent(of: cover) === preview)
+        base.dismiss(animated: false)
+
+        // Presented straight from UIKit, the preview is a screen even with its own stack inside.
+        let direct = QLPreviewController()
+        let inner = UINavigationController(rootViewController: UIViewController())
+        direct.addChild(inner)
+        inner.didMove(toParent: direct)
+        base.present(direct, animated: false)
+        XCTAssertTrue(ScreenTracker.isScreen(direct))
+        XCTAssertFalse(ScreenTracker.isScreen(inner.viewControllers[0]))
+        base.dismiss(animated: false)
+
+        // An app's own helper child doesn't name a SwiftUI screen.
+        let screen = UIHostingController(rootView: EmptyView())
+        screen.addChild(CardViewController())
+        base.present(screen, animated: false)
+        XCTAssertNil(ScreenTracker.appleContent(of: screen))
+        base.dismiss(animated: false)
     }
 
     @MainActor

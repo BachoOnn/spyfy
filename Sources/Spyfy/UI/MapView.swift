@@ -493,8 +493,14 @@ struct ScreenBox: View {
     }
 
     private var accessibilityText: String {
-        let how = box.kind == .root ? "first screen" : Palette.label(box.kind)
-        return "\(box.name), \(how), opened \(box.visits) times\(isCurrent ? ", you are here" : "")"
+        Self.spoken(name: box.name, kind: box.kind, visits: box.visits, isCurrent: isCurrent)
+    }
+
+    /// What VoiceOver reads for a screen box.
+    static func spoken(name: String, kind: ScreenEvent.Kind, visits: Int, isCurrent: Bool) -> String {
+        let how = kind == .root ? "first screen" : Palette.label(kind)
+        let times = visits == 1 ? "once" : "\(visits) times"
+        return "\(name), \(how), opened \(times)\(isCurrent ? ", you are here" : "")"
     }
 }
 
