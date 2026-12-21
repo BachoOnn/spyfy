@@ -11,7 +11,7 @@
 
 A live map of every screen your iOS app shows (pushes, sheets, full screen covers and tab switches), plus a leak check that catches screens that never really left.
 
-> **Early development.** Today Spyfy records every screen change and prints it to the console. The map and the leak check are next, see [Roadmap](#roadmap).
+> **Early development.** Spyfy records every screen change and shows it on a map. The leak check is next, see [Roadmap](#roadmap).
 
 ## What it is
 
@@ -74,7 +74,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 Call it before your first screen appears. If you start it later, Spyfy treats the first screen it sees as the starting one.
 
-Run the app and move around. Every screen change shows up in Xcode's console:
+Run the app and move around. A small round button floats above your app: tap it to open the screen map, or drag it to either side. The map shows your app's tab bar on top; tap a tab to see every screen you opened in it, and how each one was opened. The white screen is where you are now, and the **i** button explains the rest.
+
+Every screen change also shows up in Xcode's console:
 
 ```
 🕵️ Spyfy  🏁 root       HomeView
@@ -145,8 +147,10 @@ Never ship this to the App Store.
 ## Roadmap
 
 - [x] Record pushes, pops, sheets, full screen covers, dismissals and tab switches, in SwiftUI and UIKit
-- [ ] A map of the screens you visited, one tab at a time
-- [ ] A floating button and shake to open the map
+- [x] A map of the screens you visited, one tab at a time
+- [x] A floating button that opens the map
+- [ ] Shake to open the map
+- [ ] Search for a screen in any tab
 - [ ] Tap a screen to see where it lives and how you got there, in plain English
 - [ ] A leak check: flag screens that stay in memory after you leave them, and point to the reason when possible
 - [ ] Export the map

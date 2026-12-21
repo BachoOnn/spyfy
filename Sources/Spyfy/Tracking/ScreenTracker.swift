@@ -9,12 +9,22 @@ import UIKit
 
 /// Receives appear and disappear calls from every view controller and records screen events.
 @MainActor
-final class ScreenTracker {
+final class ScreenTracker: ObservableObject {
+    /// One button of the app's tab bar.
+    struct TabItem: Equatable {
+        let title: String
+        let image: UIImage?
+    }
+
     static let shared = ScreenTracker()
 
     private(set) var events: [ScreenEvent] = []
     /// The map built from `events`.
-    private(set) var graph = ScreenGraph()
+    @Published private(set) var graph = ScreenGraph()
+    /// The buttons of the app's tab bar, empty if it has none.
+    @Published private(set) var tabs: [TabItem] = []
+    /// For the first screen of each tab, the index of its tab bar button.
+    @Published private(set) var tabIndex: [String: Int] = [:]
     var onEvent: ((ScreenEvent) -> Void)?
     var logsToConsole = true
 
@@ -24,7 +34,7 @@ final class ScreenTracker {
     private static var nameKey: UInt8 = 0
 
     func didAppear(_ controller: UIViewController) {
-        guard let name = name(for: controller) else { return }
+        guard !Self.isSpyfy(controller), let name = name(for: controller) else { return }
 
         let presented = [controller, controller.parent].compactMap { $0 }.first { $0.isBeingPresented }
         let tab = (controller.tabBarController?.selectedViewController).map { ObjectIdentifier($0) }
@@ -39,10 +49,11 @@ final class ScreenTracker {
             isPushed: controller.isMovingToParent && stackCount > 1
         )
         record(name, TransitionClassifier.appearKind(context))
+        if let tabBar = controller.tabBarController { noteTab(of: name, in: tabBar) }
     }
 
     func didDisappear(_ controller: UIViewController) {
-        guard let name = name(for: controller) else { return }
+        guard !Self.isSpyfy(controller), let name = name(for: controller) else { return }
         let dismissed = controller.isBeingDismissed || controller.parent?.isBeingDismissed == true
         guard let kind = TransitionClassifier.disappearKind(
             isMovingFromParent: controller.isMovingFromParent,
@@ -56,7 +67,24 @@ final class ScreenTracker {
         pendingTag = (name, Date())
     }
 
+    /// Spyfy's own screens: anything shown in a Spyfy window.
+    static func isSpyfy(_ controller: UIViewController) -> Bool {
+        controller.viewIfLoaded?.window is SpyfyWindow
+            || controller.presentingViewController?.viewIfLoaded?.window is SpyfyWindow
+    }
+
     // MARK: - Private
+
+    private func noteTab(of screen: String, in tabBar: UITabBarController) {
+        // Read the bar's own buttons: SwiftUI's TabView doesn't list its tabs in `viewControllers`.
+        let buttons = tabBar.tabBar.items ?? []
+        let items = buttons.map { TabItem(title: $0.title ?? "", image: $0.image) }
+        if items != tabs { tabs = items }
+        let selected = buttons.firstIndex { $0 === tabBar.tabBar.selectedItem } ?? tabBar.selectedIndex
+        if graph.sections.contains(screen), tabIndex[screen] == nil, selected < items.count {
+            tabIndex[screen] = selected
+        }
+    }
 
     private func record(_ screen: String, _ kind: ScreenEvent.Kind) {
         let event = ScreenEvent(screen: screen, kind: kind)

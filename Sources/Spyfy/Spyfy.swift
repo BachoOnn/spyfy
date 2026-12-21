@@ -18,11 +18,13 @@ public enum Spyfy {
     static let lock = NSLock()
     static var allowsOutsideDebug = false
 
-    /// Starts watching screen transitions. Call it once, early, for example in your `App` init
-    /// or `application(_:didFinishLaunchingWithOptions:)`.
+    /// Starts watching screen transitions and shows a floating button that opens the screen map.
+    /// Call it once, in your app's entry point: your `App` init or
+    /// `application(_:didFinishLaunchingWithOptions:)`.
     public static func start() {
         guard isEnabled else { return }
         _ = ViewControllerSwizzle.install
+        Task { @MainActor in Overlay.install() }
     }
 
     /// Lets Spyfy run outside `DEBUG` builds. Call it before ``start()``, and only in
