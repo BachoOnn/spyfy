@@ -48,4 +48,9 @@ final class ScreenDetectionTests: XCTestCase {
         XCTAssertFalse(ScreenTracker.isScreen(child))
         XCTAssertTrue(ScreenTracker.isScreen(screen))
     }
+
+    func testAlertIsNotScreen() {
+        XCTAssertFalse(ScreenTracker.isScreen(UIAlertController(title: "Hi", message: nil, preferredStyle: .alert)))
+        XCTAssertFalse(ScreenTracker.isScreen(UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)))
+    }
 }

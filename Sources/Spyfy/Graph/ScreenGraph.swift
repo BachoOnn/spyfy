@@ -1,0 +1,108 @@
+//
+//  ScreenGraph.swift
+//  Spyfy
+//
+//  Created by BOniani on 21/12/2026.
+//
+
+import Foundation
+
+/// The map of screens built from screen events: which screens were shown, how often,
+/// and how each one led to the next.
+struct ScreenGraph {
+    struct Node: Equatable {
+        let name: String
+        /// How many times the screen was opened. Coming back to it does not count.
+        var visits: Int
+        let firstSeen: Date
+        /// The first screen of the tab this screen lives in. Sheets and full screens
+        /// live in the tab of the screen that opened them.
+        let section: String
+    }
+
+    struct Edge: Equatable {
+        let from: String
+        let to: String
+        /// `push`, `sheet` or `fullScreen`.
+        let kind: ScreenEvent.Kind
+        var count: Int
+    }
+
+    /// Every screen, in the order it was first seen.
+    private(set) var nodes: [Node] = []
+    private(set) var edges: [Edge] = []
+    /// The first screen of each tab, in the order the tabs were first seen.
+    private(set) var sections: [String] = []
+    /// The screen the app is showing now, as far as the events tell.
+    private(set) var current: String?
+
+    /// For each screen, the screen it was first opened from and how.
+    private var openedFrom: [String: (screen: String, kind: ScreenEvent.Kind)] = [:]
+
+    init(events: [ScreenEvent] = []) {
+        events.forEach { add($0) }
+    }
+
+    func node(_ name: String) -> Node? {
+        nodes.first { $0.name == name }
+    }
+
+    mutating func add(_ event: ScreenEvent) {
+        let screen = event.screen
+        switch event.kind {
+        case .root:
+            visit(screen, date: event.date, section: screen)
+            current = screen
+
+        case .tab:
+            // Switching back to a tab shows a screen already on the map; that is not a new visit.
+            if node(screen) == nil { visit(screen, date: event.date, section: screen) }
+            current = screen
+
+        case .push, .sheet, .fullScreen:
+            guard let from = current, from != screen else {
+                visit(screen, date: event.date, section: screen)
+                current = screen
+                return
+            }
+            visit(screen, date: event.date, section: node(from)?.section ?? from)
+            link(from, to: screen, kind: event.kind)
+            if openedFrom[screen] == nil { openedFrom[screen] = (from, event.kind) }
+            current = screen
+
+        case .pop:
+            if current == screen, let back = openedFrom[screen]?.screen { current = back }
+
+        case .dismiss:
+            // UIKit may report the screen underneath before the dismiss; then there is nothing to do.
+            guard current == screen else { return }
+            // A presented navigation stack closes as one, so go back past the screens pushed
+            // inside it to the screen that opened the sheet or full screen.
+            var top = screen
+            while let opened = openedFrom[top], opened.kind == .push { top = opened.screen }
+            if let presenter = openedFrom[top]?.screen { current = presenter }
+
+        case .reappear:
+            current = screen
+        }
+    }
+
+    // MARK: - Private
+
+    private mutating func visit(_ name: String, date: Date, section: String) {
+        if let index = nodes.firstIndex(where: { $0.name == name }) {
+            nodes[index].visits += 1
+            return
+        }
+        nodes.append(Node(name: name, visits: 1, firstSeen: date, section: section))
+        if section == name { sections.append(name) }
+    }
+
+    private mutating func link(_ from: String, to: String, kind: ScreenEvent.Kind) {
+        if let index = edges.firstIndex(where: { $0.from == from && $0.to == to && $0.kind == kind }) {
+            edges[index].count += 1
+        } else {
+            edges.append(Edge(from: from, to: to, kind: kind, count: 1))
+        }
+    }
+}

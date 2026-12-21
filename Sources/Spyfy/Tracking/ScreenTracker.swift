@@ -13,6 +13,8 @@ final class ScreenTracker {
     static let shared = ScreenTracker()
 
     private(set) var events: [ScreenEvent] = []
+    /// The map built from `events`.
+    private(set) var graph = ScreenGraph()
     var onEvent: ((ScreenEvent) -> Void)?
     var logsToConsole = true
 
@@ -59,6 +61,7 @@ final class ScreenTracker {
     private func record(_ screen: String, _ kind: ScreenEvent.Kind) {
         let event = ScreenEvent(screen: screen, kind: kind)
         events.append(event)
+        graph.add(event)
         onEvent?(event)
         guard logsToConsole else { return }
         print("🕵️ Spyfy  \(kind.symbol) \(kind.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0)) \(screen)")
@@ -83,10 +86,10 @@ final class ScreenTracker {
         return name
     }
 
-    /// Containers, wrappers around containers, and child controllers embedded inside
+    /// Containers, wrappers around containers, alerts, and child controllers embedded inside
     /// other screens are not screens.
     static func isScreen(_ controller: UIViewController) -> Bool {
-        if isContainer(controller) { return false }
+        if isContainer(controller) || controller is UIAlertController { return false }
         // SwiftUI wraps its TabView and NavigationStack in hosting controllers of its own
         // (the app's root, `TabHostingController`). They hold a container, not a screen.
         if controller.children.contains(where: isContainer) { return false }
