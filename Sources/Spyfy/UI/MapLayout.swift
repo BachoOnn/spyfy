@@ -7,15 +7,22 @@
 
 import CoreGraphics
 
-/// Where each screen of one tab sits on the map: a top-down tree, one row per step away
-/// from the tab's first screen, never wider than the map.
+/// Where each screen of one tab sits on the map: a top-down tree, never wider than the map.
+///
+/// A screen sits in the middle with the screens it opened in rows of two below it, so its line
+/// runs down between them and never through a box. The last one that opened more screens goes
+/// on below. The others get their own part further down, starting with their name again.
 struct MapLayout {
-    struct Box: Equatable {
+    struct Box: Equatable, Identifiable {
         let name: String
         /// How the screen was first opened: `root`, `push`, `sheet` or `fullScreen`.
         let kind: ScreenEvent.Kind
         let visits: Int
         let frame: CGRect
+        /// Already on the map further up; shown again on top of the screens it opened.
+        var isRepeat = false
+
+        var id: String { isRepeat ? "\(name) again" : name }
     }
 
     struct Line: Equatable {
@@ -28,8 +35,7 @@ struct MapLayout {
     static let rowGap: CGFloat = 56
     static let padding: CGFloat = 16
     static let columnGap: CGFloat = 16
-    static let minBoxWidth: CGFloat = 150
-    static let maxBoxWidth: CGFloat = 170
+    static let maxBoxWidth: CGFloat = 220
 
     private(set) var boxes: [Box] = []
     private(set) var lines: [Line] = []
@@ -48,49 +54,63 @@ struct MapLayout {
             children[opener.screen, default: []].append(name)
         }
 
-        // Rows by distance from the tab's first screen, siblings kept together.
-        var levels: [[String]] = [[section]]
-        while let last = levels.last {
-            let next = last.flatMap { children[$0] ?? [] }
-            if next.isEmpty { break }
-            levels.append(next)
+        let boxWidth = min(Self.maxBoxWidth, (width - Self.padding * 2 - Self.columnGap) / 2)
+        let middle = width / 2
+        let sides = [middle - (boxWidth + Self.columnGap) / 2, middle + (boxWidth + Self.columnGap) / 2]
+        var y: CGFloat = 0
+
+        /// Adds a row of screens, each hanging under the box of the screen that opened it.
+        func addRow(_ row: [(name: String, x: CGFloat, under: CGRect?)], isRepeat: Bool = false) -> [CGRect] {
+            let frames = row.map { item in
+                let frame = CGRect(x: item.x - boxWidth / 2, y: y, width: boxWidth, height: Self.boxHeight)
+                let kind = parent[item.name]?.kind ?? .root
+                boxes.append(Box(name: item.name, kind: kind, visits: graph.node(item.name)?.visits ?? 0,
+                                 frame: frame, isRepeat: isRepeat))
+                if let from = item.under {
+                    lines.append(Line(from: CGPoint(x: from.midX, y: from.maxY),
+                                      to: CGPoint(x: frame.midX, y: frame.minY), kind: kind))
+                }
+                return frame
+            }
+            y += Self.boxHeight + Self.rowGap
+            return frames
         }
 
-        let usable = width - Self.padding * 2
-        let perRow = max(1, Int((usable + Self.columnGap) / (Self.minBoxWidth + Self.columnGap)))
-        var frames: [String: CGRect] = [:]
-        var y: CGFloat = 0
-        for level in levels {
-            for start in stride(from: 0, to: level.count, by: perRow) {
-                let row = Array(level[start..<min(start + perRow, level.count)])
-                let slot = (usable - Self.columnGap * CGFloat(perRow - 1)) / CGFloat(perRow)
-                let boxWidth = min(Self.maxBoxWidth, row.count == 1 ? Self.maxBoxWidth : slot)
-                let rowWidth = CGFloat(row.count) * slot + CGFloat(row.count - 1) * Self.columnGap
-                var x = Self.padding + (usable - rowWidth) / 2
-                for name in row {
-                    let centerX = x + slot / 2
-                    frames[name] = CGRect(x: centerX - boxWidth / 2, y: y, width: boxWidth, height: Self.boxHeight)
-                    x += slot + Self.columnGap
+        /// Whether a screen leads to just one next screen, and so on to the end.
+        func isChain(_ name: String) -> Bool {
+            guard let next = children[name] else { return true }
+            return next.count == 1 && isChain(next[0])
+        }
+
+        var parts = [section]
+        while !parts.isEmpty {
+            var top = parts.removeFirst()
+            var frame = addRow([(top, middle, nil)], isRepeat: top != section)[0]
+            while let opened = children[top] {
+                let busy = opened.filter { children[$0] != nil }
+                // Two screens with one straight path each fit next to each other.
+                let pair = busy.count == 2 && busy.allSatisfy(isChain) ? busy : []
+                let last = pair.isEmpty ? busy.last : nil
+                let others = opened.filter { $0 != last && !pair.contains($0) }
+                for start in stride(from: 0, to: others.count, by: 2) {
+                    let row = others[start..<min(start + 2, others.count)]
+                    // A single screen sits in the middle, unless a line has to pass there.
+                    let places = row.count == 1 && busy.isEmpty ? [middle] : sides
+                    _ = addRow(zip(row, places).map { ($0, $1, frame) })
                 }
-                y += Self.boxHeight + Self.rowGap
+                var columns = zip(pair, sides).map { (name: $0, x: $1, under: Optional(frame)) }
+                while !columns.isEmpty {
+                    let frames = addRow(columns)
+                    columns = zip(columns, frames).compactMap { column, frame in
+                        children[column.name].map { ($0[0], column.x, frame) }
+                    }
+                }
+                guard let last else { break }
+                parts += busy.dropLast()
+                frame = addRow([(last, middle, frame)])[0]
+                top = last
             }
         }
         height = y - Self.rowGap
-
-        for level in levels {
-            for name in level {
-                guard let frame = frames[name] else { continue }
-                let opened = parent[name]
-                let kind = name == section ? .root : opened?.kind ?? .push
-                boxes.append(Box(name: name, kind: kind, visits: graph.node(name)?.visits ?? 0, frame: frame))
-                if let opener = opened?.name, let from = frames[opener] {
-                    lines.append(Line(
-                        from: CGPoint(x: from.midX, y: from.maxY),
-                        to: CGPoint(x: frame.midX, y: frame.minY),
-                        kind: kind
-                    ))
-                }
-            }
-        }
     }
 }

@@ -43,12 +43,24 @@ final class ExportTests: XCTestCase {
     }
 
     @MainActor
-    func testPictureShowsEveryTab() throws {
-        func height(_ sections: [String]) throws -> CGFloat {
-            let parts = sections.map { MapPicture.Part(section: $0, title: "Tab", color: .blue) }
-            let data = try XCTUnwrap(MapPicture(graph: graph, parts: parts, leaks: ["CameraView"]).png())
-            return try XCTUnwrap(UIImage(data: data)).size.height
-        }
-        XCTAssertGreaterThan(try height(graph.sections), try height(["HomeView"]))
+    private func pictureSize(_ graph: ScreenGraph) throws -> CGSize {
+        let parts = graph.sections.map { MapPicture.Part(section: $0, title: "Tab", color: .blue) }
+        let data = try XCTUnwrap(MapPicture(graph: graph, parts: parts, leaks: ["CameraView"]).png())
+        return try XCTUnwrap(UIImage(data: data)).size
+    }
+
+    @MainActor
+    func testPictureShowsTheTabsNextToEachOther() throws {
+        let oneTab = ScreenGraph(events: [ScreenEvent(screen: "HomeView", kind: .root)])
+        XCTAssertEqual(try pictureSize(oneTab).width, 780)
+        XCTAssertEqual(try pictureSize(graph).width, 1560)
+    }
+
+    @MainActor
+    func testPictureOfAHugeMapStillWorks() throws {
+        let deep = [ScreenEvent(screen: "HomeView", kind: .root)] + (0..<120).map { ScreenEvent(screen: "Page\($0)", kind: .push) }
+        let size = try pictureSize(ScreenGraph(events: deep))
+        XCTAssertLessThanOrEqual(size.height, MapPicture.maxPixels + 1)
+        XCTAssertGreaterThan(size.height, 7000)
     }
 }

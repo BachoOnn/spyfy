@@ -33,9 +33,15 @@ final class ScreenTracker: ObservableObject {
 
     private let leakCheck: LeakCheck
     private var pendingTag: (name: String, date: Date)?
+    private weak var mainTabBar: UITabBarController?
     private var lastTab: ObjectIdentifier?
+    /// The screen on top, and the outermost container it was shown in.
+    private var top: (name: String, controller: Weak, container: ObjectIdentifier)?
+    /// The window the app shows its screens in.
+    private weak var window: UIWindow?
     private var printedNamingHint = false
     private static var nameKey: UInt8 = 0
+    private static var stateKey: UInt8 = 0
 
     init(leakCheck: LeakCheck? = nil) {
         let leakCheck = leakCheck ?? LeakCheck()
@@ -47,26 +53,54 @@ final class ScreenTracker: ObservableObject {
         guard !Self.isSpyfy(controller) else { return }
         let isNew = storedName(of: controller) == nil
         guard let name = name(for: controller) else { return }
+        let state = state(of: controller)
+        setState(.shown, of: controller)
+        // A back swipe or sheet drag that is let go halfway makes UIKit say the screen appeared
+        // again, though it never left.
+        if state == .shown, graph.current == name { return }
 
-        let presented = Self.lineage(of: controller).first { $0.isBeingPresented }
-        let tab = (controller.tabBarController?.selectedViewController).map { ObjectIdentifier($0) }
-        let switchedTab = tab != nil && lastTab != nil && tab != lastTab
-        if tab != nil { lastTab = tab }
+        let bar = controller.tabBarController
+        // The app may present its main tab bar after signing in. That is a new start, not a screen
+        // that covers the sign in.
+        let outer = Self.lineage(of: controller).last ?? controller
+        let isInSheet = outer.presentingViewController != nil && !TransitionClassifier.isFullScreen(outer.modalPresentationStyle)
+        let hasMainTabBar = mainTabBar.map(LeakCheck.isInUse) ?? false
+        let startsTabs = bar != nil && bar !== mainTabBar && !hasMainTabBar && !isInSheet
+        if startsTabs {
+            mainTabBar = bar
+            lastTab = nil
+        }
+        // Tabs inside a sheet or full screen are not the app's tab bar.
+        let tabBar = bar === mainTabBar ? bar : nil
 
         let below = (controller.parent as? UINavigationController)?.viewControllers.prefix { $0 !== controller } ?? []
-        let isPushed = !below.isEmpty && (isNew || controller.isMovingToParent)
+        // A sheet opened again while it was still closing doesn't say that it's being presented.
+        let isReopened = state == nil && below.isEmpty && bar == nil && outer.presentingViewController != nil
+        let presented = startsTabs ? nil : Self.lineage(of: controller).first { $0.isBeingPresented } ?? (isReopened ? outer : nil)
+        let tab = (tabBar?.selectedViewController).map { ObjectIdentifier($0) }
+        let isInnerTab = bar != nil && tabBar == nil
+        let switchedTab = isInnerTab ? isNew : tab != nil && lastTab != nil && tab != lastTab
+        if tab != nil { lastTab = tab }
+
+        let isPushed = !below.isEmpty && (isNew || (controller.isMovingToParent && state != .covered))
         // The first screen recorded here is the one that was presented or got its tab selected.
         var arrived = false
         func arrive(_ screen: UIViewController, _ name: String, isPushed: Bool) {
             let context = AppearContext(
                 isFirstScreen: events.isEmpty,
+                isNew: isNew && !arrived,
                 presentationStyle: arrived ? nil : presented?.modalPresentationStyle,
                 switchedTab: switchedTab && !arrived,
                 isPushed: isPushed
             )
             arrived = true
+            // The page below is where the back button goes, even if something else was on screen.
+            if isPushed, let stack = screen.parent as? UINavigationController,
+               let below = stack.viewControllers.prefix(while: { $0 !== screen }).last.flatMap(storedName) {
+                graph.settle(on: below)
+            }
             record(name, TransitionClassifier.appearKind(context))
-            if let tabBar = controller.tabBarController { noteTab(of: name, in: tabBar) }
+            if let tabBar { noteTab(of: name, in: tabBar) }
             // For a bottom sheet wrapper, watch the screen inside it.
             let content = Self.isHosting(screen) ? nil : Self.wrappedContent(of: screen)
             leakCheck.appeared(content ?? screen, name: name)
@@ -79,23 +113,35 @@ final class ScreenTracker: ObservableObject {
             for page in below where storedName(of: page) == nil || (switchedTab && page === below.last) {
                 guard let name = self.name(for: page, isSkipped: true) else { continue }
                 arrive(page, name, isPushed: page !== below.first)
+                setState(.covered, of: page)
             }
         }
         arrive(controller, name, isPushed: isPushed)
+        window = outer.viewIfLoaded?.window
+        top = (name, Weak(value: controller), ObjectIdentifier(outer))
     }
 
     func didDisappear(_ controller: UIViewController) {
+        if controller.isBeingDismissed, !Self.isSpyfy(controller) { containerClosed(ObjectIdentifier(controller)) }
         // Only screens seen appearing can leave. Apps that move their root into another
         // container at launch make UIKit send a disappear before the first appear.
         guard !Self.isSpyfy(controller),
               let name = storedName(of: controller)
         else { return }
         let dismissed = Self.lineage(of: controller).contains { $0.isBeingDismissed }
-        guard let kind = TransitionClassifier.disappearKind(
-            isMovingFromParent: controller.isMovingFromParent,
-            isBeingDismissed: dismissed
-        ) else { return }
+        // After a back swipe that was let go halfway, UIKit keeps saying the screen is moving
+        // away. It only left if its stack no longer has it.
+        let stack = controller.parent as? UINavigationController
+        let popped = controller.isMovingFromParent && stack?.viewControllers.contains(controller) != true
+        let kind = TransitionClassifier.disappearKind(isMovingFromParent: popped, isBeingDismissed: dismissed)
+        setState(kind == nil ? .covered : nil, of: controller)
+        guard let kind else {
+            leakCheck.covered(controller)
+            return
+        }
+        if top?.controller.value === controller { top = nil }
         record(name, kind)
+        settleOnVisibleScreen()
         leakCheck.left(controller, dismissed: dismissed)
     }
 
@@ -111,6 +157,38 @@ final class ScreenTracker: ObservableObject {
     }
 
     // MARK: - Private
+
+    private struct Weak { weak var value: UIViewController? }
+
+    /// A sheet or full screen closed. When the app also empties its navigation stack in the same
+    /// step, UIKit never says that the page on top left, so this looks a moment later.
+    private func containerClosed(_ container: ObjectIdentifier) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let top = self.top, top.container == container, self.graph.current == top.name else { return }
+                self.top = nil
+                self.record(top.name, .dismiss)
+                self.settleOnVisibleScreen()
+                if let controller = top.controller.value {
+                    self.setState(nil, of: controller)
+                    self.leakCheck.left(controller, dismissed: true)
+                }
+            }
+        }
+    }
+
+    /// After a screen left, "you are here" is the one the app really shows now.
+    private func settleOnVisibleScreen() {
+        guard var shown = window?.rootViewController else { return }
+        while let next = shown.presentedViewController, !next.isBeingDismissed { shown = next }
+        if let name = visibleName(in: shown) { graph.settle(on: name) }
+    }
+
+    private func visibleName(in controller: UIViewController) -> String? {
+        if let tabs = controller as? UITabBarController { return tabs.selectedViewController.flatMap(visibleName) }
+        if let stack = controller as? UINavigationController { return stack.topViewController.flatMap(visibleName) }
+        return storedName(of: controller) ?? controller.children.lazy.reversed().compactMap(visibleName).first
+    }
 
     private func noteLeak(of screen: String, isLeaking: Bool) {
         leaks = leakCheck.counts
@@ -148,6 +226,17 @@ final class ScreenTracker: ObservableObject {
         objc_getAssociatedObject(controller, &Self.nameKey) as? String
     }
 
+    /// Where a screen is now. `nil` before it first appears and after it leaves.
+    private enum State { case shown, covered }
+
+    private func state(of controller: UIViewController) -> State? {
+        objc_getAssociatedObject(controller, &Self.stateKey) as? State
+    }
+
+    private func setState(_ state: State?, of controller: UIViewController) {
+        objc_setAssociatedObject(controller, &Self.stateKey, state, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
     /// The screen name, stored on the controller so it stays the same when it leaves.
     /// - Parameter isSkipped: The page never appeared, so a waiting tag isn't its own, and it
     ///   has no name yet if nothing else tells.
@@ -175,9 +264,26 @@ final class ScreenTracker: ObservableObject {
     /// The app's own SwiftUI view inside a hosting controller. SwiftUI hides sheets and pushed
     /// pages behind `AnyView`, and apps add their own, so this looks inside them too.
     static func swiftUIName(of controller: UIViewController) -> String? {
-        if let name = ScreenName.appType(inController: String(reflecting: type(of: controller))) { return name }
-        guard let root = rootView(of: controller) else { return nil }
-        return viewName(inside: root) ?? slotName(inside: root)
+        let name = ScreenName.appType(inController: String(reflecting: type(of: controller)))
+        guard let root = rootView(of: controller) else { return name }
+        return contentName(inside: root) ?? name ?? viewName(inside: root) ?? slotName(inside: root)
+    }
+
+    /// The view inside an app's own shared container, such as `BottomSheet<FiltersView>`. Named
+    /// after the container, every sheet of the app would be the same screen. Follows Swift's
+    /// habit of calling that property `content`.
+    static func contentName(inside value: Any, depth: Int = 0) -> String? {
+        let typeName = String(reflecting: type(of: value))
+        let children = Mirror(reflecting: value).children
+        if ScreenName.ownType(in: typeName) != nil {
+            guard typeName.contains("<"), let content = children.first(where: { $0.label == "content" }) else { return nil }
+            return ScreenName.contentType(String(reflecting: type(of: content.value)), in: typeName)
+        }
+        guard depth < 16, ScreenName.isWrapper(typeName) else { return nil }
+        for child in children where child.label != "modifier" {
+            if let name = contentName(inside: child.value, depth: depth + 1) { return name }
+        }
+        return nil
     }
 
     /// Last resort for shared sheet layouts: a header, then the real content behind `AnyView`.
@@ -243,12 +349,13 @@ final class ScreenTracker: ObservableObject {
         return nil
     }
 
-    /// The first screen of a SwiftUI `NavigationStack`. SwiftUI shows it in a hosting controller
-    /// that hides the app's view, but the controller holding the stack still names it.
+    /// The first screen of a SwiftUI `NavigationStack` or `NavigationSplitView`. SwiftUI shows
+    /// it in a hosting controller that hides the app's view, but the controller holding the
+    /// stack still names it.
     static func stackOwnerName(of controller: UIViewController) -> String? {
         guard let stack = controller.parent as? UINavigationController,
               stack.viewControllers.first === controller,
-              let owner = stack.parent,
+              let owner = lineage(of: stack).dropFirst().first(where: { !($0 is UINavigationController || $0 is UISplitViewController) }),
               isHosting(owner)
         else { return nil }
         return swiftUIName(of: owner)
@@ -264,7 +371,8 @@ final class ScreenTracker: ObservableObject {
     /// The screen inside is the one that matters, so it gives the name.
     static func wrappedContent(of controller: UIViewController) -> UIViewController? {
         guard controller.presentingViewController != nil,
-              controller.children.count == 1, let child = controller.children.first, !isContainer(child)
+              controller.children.count == 1, let child = controller.children.first, !isContainer(child),
+              !(controller is UIPageViewController || child is UIPageViewController)
         else { return nil }
         return child
     }
@@ -339,7 +447,7 @@ final class ScreenTracker: ObservableObject {
 
     private static func isContainer(_ controller: UIViewController) -> Bool {
         controller is UINavigationController || controller is UITabBarController
-            || controller is UISplitViewController || controller is UIPageViewController
+            || controller is UISplitViewController
     }
 
     private func takeTag() -> String? {

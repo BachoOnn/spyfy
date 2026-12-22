@@ -92,6 +92,8 @@ Run the app and move around. A small round button floats above your app: tap it 
 | Dotted line, **◉** | The first screen of the tab. Each tab has its own color, only to tell them apart |
 | Dimmed tab | You haven't opened this tab yet |
 | **2×** | How many times you opened the screen. Coming back to it doesn't count |
+| Dashed box, **↑** | A screen from further up, shown again on top of the screens it opened |
+| **VC** | Short for ViewController, so long names fit |
 
 ### In the console
 
@@ -137,6 +139,8 @@ struct ProfileView: View {
 }
 ```
 
+A sheet container shared by your whole app, such as `BottomSheet<Content>`, is named after its content when that content is one of your views.
+
 Screens without a name show up as `Unnamed SwiftUI screen`, and Spyfy prints a hint the first time it sees one.
 
 ### Reading events in code
@@ -153,7 +157,7 @@ Spyfy.logsToConsole = false   // turn off the console lines
 
 | Kind | What happened |
 |---|---|
-| `root` | The first screen the app showed |
+| `root` | The first screen the app showed, or a new start, such as after signing in |
 | `push` | Pushed onto a navigation stack (it has a back button) |
 | `pop` | Popped off a navigation stack |
 | `sheet` | Opened as a sheet that slides up from the bottom |

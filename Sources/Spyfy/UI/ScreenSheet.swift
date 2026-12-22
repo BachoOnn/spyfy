@@ -47,8 +47,9 @@ struct ScreenSheet: View {
     private var title: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(name).font(.system(size: 28, weight: .bold)).tracking(-0.8)
-                    .lineLimit(2).minimumScaleFactor(0.7)
+                Text(ScreenName.breakable(name)).font(.system(size: 28, weight: .bold))
+                    .lineLimit(3).minimumScaleFactor(0.7)
+                    .accessibilityLabel(name)
                 if graph.current == name {
                     Text("You are here")
                         .font(.system(size: 11.5, weight: .bold))

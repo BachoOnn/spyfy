@@ -37,6 +37,12 @@ final class TransitionClassifierTests: XCTestCase {
         XCTAssertEqual(TransitionClassifier.appearKind(.init(isPushed: true)), .push)
     }
 
+    func testNewScreenThatNothingOpenedIsANewStart() {
+        XCTAssertEqual(TransitionClassifier.appearKind(.init(isNew: true)), .root)
+        XCTAssertEqual(TransitionClassifier.appearKind(.init(isNew: true, isPushed: true)), .push)
+        XCTAssertEqual(TransitionClassifier.appearKind(.init(isNew: true, switchedTab: true)), .tab)
+    }
+
     func testNothingSpecialIsReappear() {
         XCTAssertEqual(TransitionClassifier.appearKind(.init()), .reappear)
     }

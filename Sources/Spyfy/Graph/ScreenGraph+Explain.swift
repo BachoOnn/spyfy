@@ -61,7 +61,15 @@ extension ScreenGraph {
         default:
             how = "It was pushed from \(from)\(inside). The back button takes you back to \(from)."
         }
-        return "\(how) It was opened \(times)."
+        let others = otherOpeners(of: name)
+        let also = others.isEmpty ? "" : " It was also opened from \(others.formatted(.list(type: .and).locale(Locale(identifier: "en"))))."
+        return "\(how) It was opened \(times).\(also)"
+    }
+
+    /// The other screens that opened this one, after the first.
+    private func otherOpeners(of name: String) -> [String] {
+        var seen: Set<String> = [opener(of: name)?.screen ?? name]
+        return edges.filter { $0.to == name && seen.insert($0.from).inserted }.map(\.from)
     }
 
     /// What it means that a screen is still in memory after it left, and what to check.
@@ -75,7 +83,7 @@ extension ScreenGraph {
 
     /// The usual reasons a screen is never released, most common first.
     static let leakChecks: [(title: String, text: String)] = [
-        ("Closures", "A closure the screen stores that uses self. Write [weak self] in it."),
+        ("Closures", "A closure that uses self, stored by the screen or by something it owns, such as a table's data source. Write [weak self] in it."),
         ("Delegates", "A delegate property that points back to the screen. Declare it as weak var."),
         ("Timers", "A repeating timer that is still running. Call invalidate() when the screen leaves."),
         ("Tasks and observers", "A Task that never ends, or a notification observer. Cancel or remove it when the screen leaves."),

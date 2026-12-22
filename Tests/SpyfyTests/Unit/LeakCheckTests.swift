@@ -97,6 +97,28 @@ final class LeakCheckTests: XCTestCase {
         XCTAssertEqual(check.counts, ["Page1": 1, "Page2": 1], "the first page is still in the stack")
     }
 
+    func testReplacedPageIsChecked() async {
+        let check = LeakCheck(delay: 0.05)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let pages = [UIViewController(), UIViewController()]
+        let stack = UINavigationController()
+        window.rootViewController = stack
+        window.isHidden = false
+        defer { window.isHidden = true }
+        stack.viewControllers = pages
+        for (index, page) in pages.enumerated() { check.appeared(page, name: "Page\(index)") }
+        held = pages
+
+        check.covered(pages[1])
+        await wait()
+        XCTAssertTrue(check.counts.isEmpty, "still in the stack, only covered")
+
+        stack.setViewControllers([pages[0], UIViewController()], animated: false)
+        check.covered(pages[1])
+        await wait()
+        XCTAssertEqual(check.counts, ["Page1": 1])
+    }
+
     func testPagesInAClosedSheetAreChecked() async {
         let check = LeakCheck(delay: 0.05)
         let pages = [UIViewController(), UIViewController()]

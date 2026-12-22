@@ -89,7 +89,7 @@ struct MapView: View {
     private var shareMenu: some View {
         Menu {
             ShareLink(item: MapPicture(graph: graph, parts: pictureParts, leaks: Set(tracker.leaks.keys)),
-                      preview: SharePreview("Screen map")) {
+                      preview: SharePreview("Screen map", image: MapPicture.icon)) {
                 Label("Picture", systemImage: "photo")
             }
             ShareLink(item: graph.mermaid(titles: sectionTitles, leaks: Set(tracker.leaks.keys))) {
@@ -168,7 +168,8 @@ struct MapView: View {
                             }
                         }
                     }
-                    .frame(maxHeight: 58 * 5)
+                    // Half a row more, so it shows that the list goes on.
+                    .frame(maxHeight: 58 * 5.5)
                     .fixedSize(horizontal: false, vertical: true)
                     Text(hits.isEmpty ? "Only screens you opened are on the map." : "Tap one to jump to it on the map.")
                         .font(.system(size: 12)).foregroundStyle(Color(hex: 0x6F7486))
@@ -330,7 +331,7 @@ private struct SearchRow: View {
                     .frame(width: 30, height: 30)
                     .background(RoundedRectangle(cornerRadius: 10).fill(kind == .root ? color.opacity(0.2) : Palette.chip(kind)))
                 VStack(alignment: .leading, spacing: 2) {
-                    highlighted.font(.system(size: 15)).lineLimit(1)
+                    highlighted.font(.system(size: 15)).lineLimit(1).minimumScaleFactor(0.75)
                     HStack(spacing: 6) {
                         Circle().fill(color).frame(width: 7, height: 7)
                         Text(whereText).font(.system(size: 12)).foregroundStyle(Palette.secondary).lineLimit(1)
@@ -429,7 +430,7 @@ struct TabBarNode: View {
                     }
                 }
                 Text(tab.title.isEmpty ? "Tab \(index + 1)" : tab.title)
-                    .font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
+                    .font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(isPicked ? color : visited.contains(index) ? Color(hex: 0x9095A8) : Color(hex: 0x4A4E5E))
@@ -489,15 +490,16 @@ struct TreeView: View {
                     )
                 }
             }
-            ForEach(layout.boxes, id: \.name) { box in
+            ForEach(layout.boxes) { box in
                 Button { onTap(box.name) } label: {
-                    ScreenBox(box: box, isCurrent: box.name == current, isLeaking: leaking.contains(box.name),
-                              isGlowing: box.name == glowing, color: color)
+                    ScreenBox(box: box, isCurrent: box.name == current && !box.isRepeat,
+                              isLeaking: leaking.contains(box.name) && !box.isRepeat,
+                              isGlowing: box.name == glowing && !box.isRepeat, color: color)
                 }
                 .buttonStyle(.plain)
                     .frame(width: box.frame.width, height: box.frame.height)
                     .offset(x: box.frame.minX, y: box.frame.minY + Self.top)
-                    .id(box.name)
+                    .id(box.id)
             }
         }
         .frame(height: layout.height + Self.top, alignment: .topLeading)
@@ -523,27 +525,31 @@ struct ScreenBox: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(
                     isCurrent ? color : isRoot ? color.opacity(0.2) : Palette.chip(box.kind)
                 ))
-            Text(box.name).font(.system(size: 13, weight: .semibold))
-                .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.tail)
+            Text(ScreenName.label(box.name)).font(.system(size: 12, weight: .semibold))
+                .lineLimit(2).minimumScaleFactor(0.75).truncationMode(.tail)
             Spacer(minLength: 0)
-            if isLeaking {
-                Text("!").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
-                    .frame(width: 18, height: 18).background(Circle().fill(Palette.leak))
-            }
-            Text(isCurrent ? "you" : "\(box.visits)×")
+            Text(isCurrent ? "you" : box.isRepeat ? "↑" : "\(box.visits)×")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(isCurrent ? Color(hex: 0x5A5F70) : Color(hex: 0x6F7486))
         }
-        .padding(.leading, 6).padding(.trailing, 10)
+        .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 4)
         .foregroundStyle(isCurrent ? Color(hex: 0x0B0C10) : Color(hex: 0xE6E8F0))
         .background(RoundedRectangle(cornerRadius: 14).fill(
-            isCurrent ? Color(hex: 0xF2F3F7) : isRoot ? Color(hex: 0x1C2030) : Color(hex: 0x171A24)
+            isCurrent ? Color(hex: 0xF2F3F7) : isRoot ? Color(hex: 0x1C2030) : box.isRepeat ? .clear : Color(hex: 0x171A24)
         ))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(
-            isCurrent ? color.opacity(0.2) : isRoot ? color.opacity(0.53) : Color.white.opacity(0.1),
-            lineWidth: isCurrent ? 5 : isRoot ? 1.5 : 1
+            isCurrent ? color.opacity(0.2) : isRoot || box.isRepeat ? color.opacity(0.53) : Color.white.opacity(0.1),
+            style: StrokeStyle(lineWidth: isCurrent ? 5 : isRoot ? 1.5 : 1, dash: box.isRepeat ? [4, 4] : [])
         ))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(isLeaking ? Palette.leak : .clear, lineWidth: 2))
+        .overlay(alignment: .topTrailing) {
+            // On the corner, so it takes no room from the name.
+            if isLeaking {
+                Text("!").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
+                    .frame(width: 18, height: 18).background(Circle().fill(Palette.leak))
+                    .offset(x: 5, y: -7)
+            }
+        }
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(isGlowing ? color : .clear, lineWidth: 2))
         .shadow(color: isCurrent || isGlowing ? color.opacity(isGlowing ? 0.7 : 0.33) : .clear, radius: isGlowing ? 18 : 13)
         .scaleEffect(isGlowing ? 1.04 : 1)
@@ -553,7 +559,8 @@ struct ScreenBox: View {
     }
 
     private var accessibilityText: String {
-        Self.spoken(name: box.name, kind: box.kind, visits: box.visits, isCurrent: isCurrent, isLeaking: isLeaking)
+        if box.isRepeat { return "\(box.name), continued from above" }
+        return Self.spoken(name: box.name, kind: box.kind, visits: box.visits, isCurrent: isCurrent, isLeaking: isLeaking)
     }
 
     /// What VoiceOver reads for a screen box.

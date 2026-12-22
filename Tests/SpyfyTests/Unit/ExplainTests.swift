@@ -46,6 +46,12 @@ final class ExplainTests: XCTestCase {
         XCTAssertTrue(map.explanation(of: "ReaderView", tab: "Inbox").hasPrefix("It covered the whole screen, opened from InboxView, inside the Inbox tab."))
     }
 
+    func testExplanationNamesTheOtherScreensThatOpenIt() {
+        let map = graph(app + [(.reappear, "InboxView"), (.push, "ArticleView")])
+        XCTAssertTrue(map.explanation(of: "ArticleView", tab: nil)
+            .hasSuffix("It was opened 3 times. It was also opened from InboxView."))
+    }
+
     func testFirstScreenExplanations() {
         let map = graph(app)
         XCTAssertEqual(map.explanation(of: "HomeView", tab: "Home"),

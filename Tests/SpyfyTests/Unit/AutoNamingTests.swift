@@ -22,6 +22,18 @@ private struct CardView: View {
     var body: some View { Text("Card") }
 }
 
+/// A shared sheet, as many apps have: the same frame around each sheet's own content.
+private struct SharedSheet<Content: View, Header: View>: View {
+    let header: Header
+    let content: () -> Content
+    var body: some View { VStack { header; content() } }
+}
+
+private struct RowList<Row: View>: View {
+    let content: (Int) -> Row
+    var body: some View { List(0..<2, id: \.self) { content($0) } }
+}
+
 private struct AccountsView: View {
     var body: some View { Text("Accounts").navigationTitle("Accounts") }
 }
@@ -65,6 +77,32 @@ final class AutoNamingTests: XCTestCase {
 
         let noSlot = AnyView(VStack { SheetHeader(); Text("Plain") })
         XCTAssertNil(ScreenTracker.swiftUIName(of: UIHostingController(rootView: noSlot)), "the header isn't the screen")
+    }
+
+    @MainActor
+    func testSplitViewIsNamedAfterTheScreenHoldingIt() {
+        let page = UIHostingController(rootView: Text("Sidebar"))
+        let stack = UINavigationController(rootViewController: page)
+        let split = UISplitViewController()
+        split.addChild(stack)
+        let owner = UIHostingController(rootView: AnyView(AccountsView()))
+        owner.addChild(split)
+        XCTAssertEqual(ScreenTracker.stackOwnerName(of: page), "AccountsView")
+    }
+
+    @MainActor
+    func testSharedContainerIsNamedByItsContent() {
+        func name(_ view: some View) -> String? {
+            ScreenTracker.swiftUIName(of: UIHostingController(rootView: AnyView(view.padding())))
+        }
+        XCTAssertEqual(name(SharedSheet(header: SheetHeader(), content: { PaymentView().padding() })), "PaymentView")
+        let card: CardView? = CardView()
+        XCTAssertEqual(name(SharedSheet(header: EmptyView(), content: { card })), "CardView")
+        XCTAssertEqual(name(SharedSheet(header: SheetHeader(), content: { VStack { Text("Plain") } })), "SharedSheet",
+                       "content without a name of its own")
+        XCTAssertEqual(name(RowList(content: { _ in CardView() })), "RowList", "a row isn't the screen")
+        XCTAssertEqual(ScreenTracker.swiftUIName(of: UIHostingController(
+            rootView: SharedSheet(header: EmptyView(), content: { CardView() }))), "CardView")
     }
 
     @MainActor

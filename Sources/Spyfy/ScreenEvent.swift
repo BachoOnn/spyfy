@@ -11,7 +11,7 @@ import Foundation
 public struct ScreenEvent: Identifiable, Hashable {
     /// How the screen appeared or left.
     public enum Kind: String, CaseIterable {
-        /// The first screen the app showed.
+        /// The first screen the app showed, or a new start, such as after signing in.
         case root
         /// Pushed onto a navigation stack.
         case push

@@ -38,6 +38,9 @@ struct ScreenGraph {
 
     /// For each screen, the screen it was first opened from and how.
     private var openedFrom: [String: (screen: String, kind: ScreenEvent.Kind)] = [:]
+    /// For each screen, where it was opened from the last time. Leaving it goes back there:
+    /// a sheet shared by two screens closes to the one that opened it now, not the first one.
+    private var lastOpenedFrom: [String: (screen: String, kind: ScreenEvent.Kind)] = [:]
 
     init(events: [ScreenEvent] = []) {
         events.forEach { add($0) }
@@ -72,6 +75,7 @@ struct ScreenGraph {
             }
             visit(screen, date: event.date, section: node(from)?.section ?? from)
             link(from, to: screen, kind: event.kind)
+            lastOpenedFrom[screen] = (from, event.kind)
             // A tab's first screen stays at the top of its tree, even if it's opened again from below.
             if openedFrom[screen] == nil, sections.contains(screen) == false {
                 openedFrom[screen] = (from, event.kind)
@@ -79,7 +83,7 @@ struct ScreenGraph {
             current = screen
 
         case .pop:
-            if current == screen, let back = openedFrom[screen]?.screen { current = back }
+            if current == screen, let back = lastOpenedFrom[screen]?.screen { current = back }
 
         case .dismiss:
             // UIKit may report the screen underneath before the dismiss; then there is nothing to do.
@@ -87,8 +91,9 @@ struct ScreenGraph {
             // A presented navigation stack closes as one, so go back past the screens pushed
             // inside it to the screen that opened the sheet or full screen.
             var top = screen
-            while let opened = openedFrom[top], opened.kind == .push { top = opened.screen }
-            if let presenter = openedFrom[top]?.screen { current = presenter }
+            var passed: Set<String> = []
+            while passed.insert(top).inserted, let opened = lastOpenedFrom[top], opened.kind == .push { top = opened.screen }
+            if let presenter = lastOpenedFrom[top]?.screen { current = presenter }
 
         case .reappear:
             // A screen seen for the first time without being pushed or presented, for example
@@ -96,6 +101,11 @@ struct ScreenGraph {
             if node(screen) == nil { visit(screen, date: event.date, section: screen) }
             current = screen
         }
+    }
+
+    /// Corrects the current screen when the app itself tells more than the events do.
+    mutating func settle(on screen: String) {
+        if screen != current, node(screen) != nil { current = screen }
     }
 
     // MARK: - Private

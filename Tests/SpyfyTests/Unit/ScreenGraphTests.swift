@@ -67,6 +67,23 @@ final class ScreenGraphTests: XCTestCase {
         XCTAssertEqual(map.node("FilterDetail")?.section, "Inbox")
     }
 
+    func testSharedSheetClosesToTheScreenThatOpenedItThisTime() {
+        // The same sheet opened from two screens, as apps do with a date filter or a menu.
+        let map = graph([
+            (.root, "Home"), (.sheet, "Menu"), (.dismiss, "Menu"),
+            (.tab, "Users"), (.sheet, "Menu"), (.dismiss, "Menu"),
+            (.push, "UserDetails"),
+        ])
+        XCTAssertEqual(map.edges.last, edge("Users", "UserDetails", .push))
+        XCTAssertEqual(map.node("UserDetails")?.section, "Users")
+        XCTAssertEqual(map.opener(of: "Menu")?.screen, "Home", "it stays where it was first seen")
+    }
+
+    func testScreensOpeningEachOtherDontHangADismiss() {
+        let map = graph([(.root, "Home"), (.push, "A"), (.push, "B"), (.push, "A"), (.dismiss, "A")])
+        XCTAssertNotNil(map.current)
+    }
+
     func testTabsMakeSectionsAndSwitchingBackIsNotAVisit() {
         let map = graph([
             (.root, "Home"), (.push, "Article"),

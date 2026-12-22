@@ -13,6 +13,9 @@ final class SpyfyWindow: UIWindow {
     /// Where Spyfy takes touches. Everywhere else they go to the app below. `nil` takes them all.
     var touchArea: (() -> CGRect)?
 
+    /// Touching the button must not take the keyboard, or VoiceOver, away from the app.
+    override var canBecomeKey: Bool { touchArea == nil }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if let touchArea, !touchArea().contains(point) { return nil }
         return super.hitTest(point, with: event)

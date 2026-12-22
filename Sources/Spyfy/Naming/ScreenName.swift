@@ -136,6 +136,29 @@ enum ScreenName {
         return parts.dropFirst().joined(separator: ".")
     }
 
+    /// What a generic view of the app shows, for a property of it that holds its content:
+    /// `MyApp.Sheet<MyApp.Filters>` keeps a `MyApp.Filters` or a `() -> MyApp.Filters`.
+    static func contentType(_ propertyType: String, in reflectedName: String) -> String? {
+        var node = parse(propertyType.hasPrefix("() -> ") ? String(propertyType.dropFirst(6)) : propertyType)
+        guard parse(reflectedName).arguments.contains(node) else { return nil }
+        // The content is an `if` without `else`: it is on screen, so the view is there.
+        if node.name == "Swift.Optional", let shown = node.arguments.first { node = shown }
+        return screen(in: node)
+    }
+
+    /// A name that fits on the map: `ViewController` becomes `VC`, and it can wrap between words.
+    static func label(_ name: String) -> String {
+        let suffix = "ViewController"
+        guard name.hasSuffix(suffix), name != suffix else { return breakable(name) }
+        return breakable(name.dropLast(suffix.count) + "VC")
+    }
+
+    /// Adds invisible break points, so `ProfileDetailsView` wraps between its words instead of
+    /// in the middle of one.
+    static func breakable(_ name: String) -> String {
+        name.replacingOccurrences(of: #"(?<=[a-z0-9.])(?=[A-Z])"#, with: "\u{200B}", options: .regularExpression)
+    }
+
     /// SwiftUI types that only wrap another view, such as `AnyView` and `ModifiedContent`.
     static func isWrapper(_ reflectedName: String) -> Bool {
         let outer = reflectedName.prefix { $0 != "<" }

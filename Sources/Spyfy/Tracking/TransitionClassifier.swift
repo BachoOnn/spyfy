@@ -10,6 +10,9 @@ import UIKit
 /// What Spyfy knows about a screen at the moment it appears.
 struct AppearContext: Equatable {
     var isFirstScreen = false
+    /// Never seen before. When nothing opened it, the app started over with it, for example by
+    /// swapping its window's root after signing in.
+    var isNew = false
     /// Set when the screen, or the navigation controller holding it, is being presented.
     var presentationStyle: UIModalPresentationStyle?
     var switchedTab = false
@@ -26,7 +29,7 @@ enum TransitionClassifier {
         }
         if context.switchedTab { return .tab }
         if context.isPushed { return .push }
-        return .reappear
+        return context.isNew ? .root : .reappear
     }
 
     /// Returns `nil` when the screen is only covered by another one, not leaving.

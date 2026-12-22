@@ -13,6 +13,20 @@ import XCTest
 
 @MainActor
 final class ScreenDetectionTests: XCTestCase {
+    @MainActor
+    func testScreenWithPagesInsideIsAScreen() {
+        let guide = GuideScreen()
+        let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal)
+        guide.addChild(pager)
+        XCTAssertTrue(ScreenTracker.isScreen(guide))
+        XCTAssertFalse(ScreenTracker.isScreen(pager), "the pager is a part of it")
+
+        let own = GuidePager(transitionStyle: .scroll, navigationOrientation: .horizontal)
+        let stack = UINavigationController(rootViewController: own)
+        XCTAssertTrue(ScreenTracker.isScreen(own))
+        withExtendedLifetime(stack) {}
+    }
+
     func testPlainControllerIsScreen() {
         XCTAssertTrue(ScreenTracker.isScreen(UIViewController()))
     }
@@ -112,3 +126,6 @@ final class ScreenDetectionTests: XCTestCase {
 }
 
 private final class AppWindow: UIWindow {}
+
+private final class GuideScreen: UIViewController {}
+private final class GuidePager: UIPageViewController {}

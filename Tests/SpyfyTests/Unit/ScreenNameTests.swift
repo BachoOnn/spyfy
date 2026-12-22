@@ -48,4 +48,11 @@ final class ScreenNameTests: XCTestCase {
         XCTAssertTrue(ScreenName.isSystem("_UIRemoteInputViewController"))
         XCTAssertFalse(ScreenName.isSystem("ProfileViewController"))
     }
+
+    func testMapLabelIsShortAndWrapsBetweenWords() {
+        XCTAssertEqual(ScreenName.label("ProfileDetailsViewController"), "Profile\u{200B}Details\u{200B}VC")
+        XCTAssertEqual(ScreenName.label("ViewController"), "View\u{200B}Controller")
+        XCTAssertEqual(ScreenName.label("OTPView"), "OTPView")
+        XCTAssertEqual(ScreenName.label("Settings.ListView"), "Settings.\u{200B}List\u{200B}View")
+    }
 }

@@ -20,6 +20,8 @@ struct InfoSheet: View {
         ("•", nil, "You are here", "The white screen is the one your app is showing right now."),
         ("!", nil, "Didn't close", "A red screen left but is still in memory, so it may be leaking. Tap it to see what to check. A red dot marks its tab."),
         ("2×", nil, "Opened 2 times", "How many times the screen was opened. Coming back to it doesn't count."),
+        ("↑", nil, "Continued", "A dashed screen is already on the map further up. It is shown again on top of the screens it opened."),
+        ("VC", nil, "Short names", "VC stands for ViewController, so long names fit. Tap a screen to see its full name."),
     ]
 
     var body: some View {

@@ -68,6 +68,14 @@ final class LeakCheck {
         }
     }
 
+    /// Another screen took its place. If its stack no longer has it, as after `setViewControllers`,
+    /// it left for good.
+    func covered(_ controller: UIViewController) {
+        guard let stack = seen.first(where: { $0.controller === controller })?.stack,
+              !stack.viewControllers.contains(controller) else { return }
+        left(controller, dismissed: false)
+    }
+
     private func check(_ ids: [UUID]) {
         for screen in seen where ids.contains(screen.id) && leaking[screen.id] == nil {
             guard let controller = screen.controller, !Self.isInUse(controller) else { continue }
