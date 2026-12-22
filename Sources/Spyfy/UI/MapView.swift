@@ -480,10 +480,12 @@ struct TreeView: View {
                     let style = Palette.line(line.kind)
                     context.stroke(path, with: .color(style.color),
                                    style: StrokeStyle(lineWidth: style.width, lineCap: .round, dash: style.dash))
+                    // On the side the line doesn't come from, so the line never crosses it.
+                    let fromRight = to.x < from.x
                     context.draw(
                         Text(Palette.label(line.kind)).font(.system(size: 10.5, weight: .medium))
                             .foregroundColor(line.kind == .push ? Color(hex: 0x6F7486) : style.color),
-                        at: CGPoint(x: to.x + 8, y: to.y - 10), anchor: .leading
+                        at: CGPoint(x: to.x + (fromRight ? -8 : 8), y: to.y - 10), anchor: fromRight ? .trailing : .leading
                     )
                 }
             }

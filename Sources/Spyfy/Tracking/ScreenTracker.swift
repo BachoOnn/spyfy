@@ -44,32 +44,51 @@ final class ScreenTracker: ObservableObject {
     }
 
     func didAppear(_ controller: UIViewController) {
-        guard !Self.isSpyfy(controller), let name = name(for: controller) else { return }
+        guard !Self.isSpyfy(controller) else { return }
+        let isNew = storedName(of: controller) == nil
+        guard let name = name(for: controller) else { return }
 
         let presented = Self.lineage(of: controller).first { $0.isBeingPresented }
         let tab = (controller.tabBarController?.selectedViewController).map { ObjectIdentifier($0) }
         let switchedTab = tab != nil && lastTab != nil && tab != lastTab
         if tab != nil { lastTab = tab }
-        let stackCount = (controller.parent as? UINavigationController)?.viewControllers.count ?? 0
 
-        let context = AppearContext(
-            isFirstScreen: events.isEmpty,
-            presentationStyle: presented?.modalPresentationStyle,
-            switchedTab: switchedTab,
-            isPushed: controller.isMovingToParent && stackCount > 1
-        )
-        record(name, TransitionClassifier.appearKind(context))
-        if let tabBar = controller.tabBarController { noteTab(of: name, in: tabBar) }
-        // For a bottom sheet wrapper, watch the screen inside it.
-        let content = Self.isHosting(controller) ? nil : Self.wrappedContent(of: controller)
-        leakCheck.appeared(content ?? controller, name: name)
+        let below = (controller.parent as? UINavigationController)?.viewControllers.prefix { $0 !== controller } ?? []
+        let isPushed = !below.isEmpty && (isNew || controller.isMovingToParent)
+        // The first screen recorded here is the one that was presented or got its tab selected.
+        var arrived = false
+        func arrive(_ screen: UIViewController, _ name: String, isPushed: Bool) {
+            let context = AppearContext(
+                isFirstScreen: events.isEmpty,
+                presentationStyle: arrived ? nil : presented?.modalPresentationStyle,
+                switchedTab: switchedTab && !arrived,
+                isPushed: isPushed
+            )
+            arrived = true
+            record(name, TransitionClassifier.appearKind(context))
+            if let tabBar = controller.tabBarController { noteTab(of: name, in: tabBar) }
+            // For a bottom sheet wrapper, watch the screen inside it.
+            let content = Self.isHosting(screen) ? nil : Self.wrappedContent(of: screen)
+            leakCheck.appeared(content ?? screen, name: name)
+        }
+
+        // UIKit says nothing about a page that gets covered before it finishes appearing, for
+        // example when an app selects a tab and pushes right away. Without it, the map would
+        // show the pushed screen as the first one of the tab.
+        if isPushed {
+            for page in below where storedName(of: page) == nil || (switchedTab && page === below.last) {
+                guard let name = self.name(for: page, isSkipped: true) else { continue }
+                arrive(page, name, isPushed: page !== below.first)
+            }
+        }
+        arrive(controller, name, isPushed: isPushed)
     }
 
     func didDisappear(_ controller: UIViewController) {
         // Only screens seen appearing can leave. Apps that move their root into another
         // container at launch make UIKit send a disappear before the first appear.
         guard !Self.isSpyfy(controller),
-              let name = objc_getAssociatedObject(controller, &Self.nameKey) as? String
+              let name = storedName(of: controller)
         else { return }
         let dismissed = Self.lineage(of: controller).contains { $0.isBeingDismissed }
         guard let kind = TransitionClassifier.disappearKind(
@@ -125,20 +144,25 @@ final class ScreenTracker: ObservableObject {
         }
     }
 
+    private func storedName(of controller: UIViewController) -> String? {
+        objc_getAssociatedObject(controller, &Self.nameKey) as? String
+    }
+
     /// The screen name, stored on the controller so it stays the same when it leaves.
-    private func name(for controller: UIViewController) -> String? {
-        if let stored = objc_getAssociatedObject(controller, &Self.nameKey) as? String {
-            return stored
-        }
+    /// - Parameter isSkipped: The page never appeared, so a waiting tag isn't its own, and it
+    ///   has no name yet if nothing else tells.
+    private func name(for controller: UIViewController, isSkipped: Bool = false) -> String? {
+        if let stored = storedName(of: controller) { return stored }
         guard Self.isScreen(controller) else { return nil }
         let typeName = String(describing: type(of: controller))
         guard !ScreenName.isSystem(typeName) else { return nil }
 
         let name: String
         if Self.isHosting(controller) {
-            name = takeTag() ?? Self.swiftUIName(of: controller) ?? Self.stackOwnerName(of: controller)
+            let found = (isSkipped ? nil : takeTag()) ?? Self.swiftUIName(of: controller) ?? Self.stackOwnerName(of: controller)
                 ?? Self.ownHostName(typeName) ?? Self.appleContent(of: controller).map(Self.plainName)
-                ?? ScreenName.unnamed
+            if found == nil, isSkipped { return nil }
+            name = found ?? ScreenName.unnamed
         } else if let content = Self.wrappedContent(of: controller) {
             name = Self.plainName(of: content)
         } else {
