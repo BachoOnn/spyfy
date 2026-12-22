@@ -13,7 +13,7 @@ import Foundation
 /// test build such as one from TestFlight. Otherwise every call here is a no-op.
 public enum Spyfy {
     /// The library version.
-    public static let version = "0.1.0"
+    public static let version = "1.0.0"
 
     static let lock = NSLock()
     static var allowsOutsideDebug = false
@@ -28,7 +28,7 @@ public enum Spyfy {
     }
 
     /// Lets Spyfy run outside `DEBUG` builds. Call it before ``start()``, and only in
-    /// internal test builds.
+    /// internal test builds. Apps installed from the App Store never run Spyfy, even with this on.
     public static func enableOutsideDebug() {
         lock.withLock { allowsOutsideDebug = true }
     }
@@ -53,8 +53,20 @@ public enum Spyfy {
     static var isEnabled: Bool {
         #if DEBUG
         return true
-        #else
+        #elseif targetEnvironment(simulator)
+        // Its receipt looks like the App Store's.
         return lock.withLock { allowsOutsideDebug }
+        #else
+        return lock.withLock { allowsOutsideDebug } && !isFromAppStore(
+            hasProfile: Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") != nil,
+            receiptName: Bundle.main.appStoreReceiptURL?.lastPathComponent
+        )
         #endif
+    }
+
+    /// Builds from Xcode, ad hoc and enterprise carry a provisioning profile, and TestFlight
+    /// names its receipt `sandboxReceipt`. What is left came from the App Store.
+    static func isFromAppStore(hasProfile: Bool, receiptName: String?) -> Bool {
+        !hasProfile && receiptName == "receipt"
     }
 }

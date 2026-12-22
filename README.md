@@ -15,8 +15,6 @@ A live map of every screen your iOS app shows (pushes, sheets, full screen cover
   <img src=".github/images/spyfy.gif" width="300" alt="Moving around a shop app, then opening Spyfy's map: a screen that didn't close is marked red, and tapping it shows what to check">
 </p>
 
-> **Early development.** The map, the leak check and sharing work. There is no tagged release yet, see [Roadmap](#roadmap).
-
 ## What it is
 
 Spyfy is an in-app debugging tool for iOS, made for anyone still learning how navigation works. It watches every screen your app shows and how it got there, in SwiftUI and UIKit, without changes to your screens.
@@ -26,16 +24,17 @@ Spyfy is an in-app debugging tool for iOS, made for anyone still learning how na
 - **Not for production.** It runs in debug builds only, unless you turn it on for a QA build.
 - **No telemetry.** Nothing leaves the device. Spyfy makes no network calls.
 - **Not a crawler.** It only knows the screens you actually open.
+- **Not a memory profiler.** It says which screen leaked, not what is holding it. For that, use Xcode's Memory Graph.
 
 ## Installation
 
-Swift Package Manager. There is no tagged release yet, so use the `main` branch:
+In Xcode: **File > Add Package Dependencies**, paste `https://github.com/BachoOnn/spyfy` and add it to your app.
+
+Or in a `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/BachoOnn/spyfy", branch: "main")
+.package(url: "https://github.com/BachoOnn/spyfy", from: "1.0.0")
 ```
-
-Or in Xcode: **File > Add Package Dependencies** and paste the repository URL.
 
 ## Quick start
 
@@ -141,6 +140,8 @@ struct ProfileView: View {
 
 A sheet container shared by your whole app, such as `BottomSheet<Content>`, is named after its content when that content is one of your views.
 
+If one view switches between several pages, or a shared sheet between several contents, they all get the same name. Put `.spyfy("Name")` on each one to tell them apart.
+
 Screens without a name show up as `Unnamed SwiftUI screen`, and Spyfy prints a hint the first time it sees one.
 
 ### Reading events in code
@@ -177,7 +178,7 @@ Spyfy.enableOutsideDebug()
 Spyfy.start()
 ```
 
-Never ship this to the App Store.
+Never ship this to the App Store. As a safety net, Spyfy stays off in an app installed from there, even if the call runs.
 
 ## Demo apps
 
@@ -196,7 +197,7 @@ Open [`Examples/SpyfyDemo/SpyfyDemo.xcodeproj`](Examples/SpyfyDemo) and pick one
 - [x] Tap a screen to see where it lives and how you got there, in plain English
 - [x] A leak check: flag screens that stay in memory after you leave them
 - [x] Share the map as a picture or Mermaid text
-- [ ] First tagged release
+- [x] First tagged release
 
 ## Requirements
 
