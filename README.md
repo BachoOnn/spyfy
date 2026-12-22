@@ -11,6 +11,10 @@
 
 A live map of every screen your iOS app shows (pushes, sheets, full screen covers and tab switches), plus a leak check that catches screens that never really left.
 
+<p align="center">
+  <img src=".github/images/spyfy.gif" width="300" alt="Moving around a shop app, then opening Spyfy's map: a screen that didn't close is marked red, and tapping it shows what to check">
+</p>
+
 > **Early development.** The map, the leak check and sharing work. There is no tagged release yet, see [Roadmap](#roadmap).
 
 ## What it is
@@ -76,6 +80,21 @@ Call it before your first screen appears. If you start it later, Spyfy treats th
 
 Run the app and move around. A small round button floats above your app: tap it to open the screen map, or drag it to either side. The map shows your app's tab bar on top; tap a tab to see every screen you opened in it, and how each one was opened. The white screen is where you are now. Tap any screen to see where it lives and how you got there, in plain words. Use the search button to find a screen in any tab, and the **i** button explains the rest. Shaking the device opens the map too.
 
+### What the colors mean
+
+| On the map | What it means |
+|---|---|
+| ⚪️ White box, "you" | The screen your app is showing right now |
+| 🔴 Red outline and **!** | You left this screen, but it is still in memory. A red dot marks its tab. See [Finding leaks](#finding-leaks) |
+| 🩶 Grey line, **→** | Pushed onto a navigation stack |
+| 🟣 Purple dashed line, **▁** | Opened as a sheet |
+| 🩷 Thick pink line, **⤢** | Opened full screen |
+| Dotted line, **◉** | The first screen of the tab. Each tab has its own color, only to tell them apart |
+| Dimmed tab | You haven't opened this tab yet |
+| **2×** | How many times you opened the screen. Coming back to it doesn't count |
+
+### In the console
+
 Every screen change also shows up in Xcode's console:
 
 ```
@@ -139,7 +158,7 @@ Spyfy.logsToConsole = false   // turn off the console lines
 | `pop` | Popped off a navigation stack |
 | `sheet` | Opened as a sheet that slides up from the bottom |
 | `fullScreen` | Opened full screen, covering everything |
-| `dismiss` | A sheet or full screen screen was closed |
+| `dismiss` | A sheet or full screen was closed |
 | `tab` | Shown by switching tabs |
 | `reappear` | Shown again because the screen on top of it went away |
 
@@ -156,9 +175,12 @@ Spyfy.start()
 
 Never ship this to the App Store.
 
-## Demo app
+## Demo apps
 
-[`Examples/SpyfyDemo`](Examples/SpyfyDemo) has a SwiftUI tab and a UIKit tab with every kind of screen change, and a screen that leaks on purpose. Open `SpyfyDemo.xcodeproj` and run it. To have it go through everything on its own, add `-autoplay` under **Edit Scheme > Run > Arguments**.
+Open [`Examples/SpyfyDemo/SpyfyDemo.xcodeproj`](Examples/SpyfyDemo) and pick one of its two apps. Both have a screen that leaks on purpose.
+
+- **ShopDemo** is the app in the picture above: a small UIKit shop where coordinators own the navigation. Its leak is under **Profile > Track my order**.
+- **SpyfyDemo** has a SwiftUI tab and a UIKit tab with every kind of screen change. To have it go through everything on its own, add `-autoplay` under **Edit Scheme > Run > Arguments**.
 
 ## Roadmap
 
