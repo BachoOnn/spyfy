@@ -64,6 +64,23 @@ extension ScreenGraph {
         return "\(how) It was opened \(times)."
     }
 
+    /// What it means that a screen is still in memory after it left, and what to check.
+    /// - Parameter copies: How many copies of the screen are still in memory.
+    static func leakExplanation(of name: String, copies: Int) -> String {
+        let what = copies == 1
+            ? "You left \(name), but it is still in memory. Something is holding on to it."
+            : "You left \(name), but \(copies) copies of it are still in memory. Something is holding on to them."
+        return what + " That is a memory leak, unless your app keeps this screen on purpose to show it again."
+    }
+
+    /// The usual reasons a screen is never released, most common first.
+    static let leakChecks: [(title: String, text: String)] = [
+        ("Closures", "A closure the screen stores that uses self. Write [weak self] in it."),
+        ("Delegates", "A delegate property that points back to the screen. Declare it as weak var."),
+        ("Timers", "A repeating timer that is still running. Call invalidate() when the screen leaves."),
+        ("Tasks and observers", "A Task that never ends, or a notification observer. Cancel or remove it when the screen leaves."),
+    ]
+
     /// Screens whose name contains `query`, ignoring case. Names that start with it come first.
     func search(_ query: String) -> [Node] {
         let query = query.trimmingCharacters(in: .whitespaces)

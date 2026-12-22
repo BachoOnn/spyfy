@@ -26,13 +26,22 @@ final class ScreenTracker: ObservableObject {
     @Published private(set) var tabs: [TabItem] = []
     /// For the first screen of each tab, the index of its tab bar button.
     @Published private(set) var tabIndex: [String: Int] = [:]
+    /// Screens still in memory after they left, and how many copies of each.
+    @Published private(set) var leaks: [String: Int] = [:]
     var onEvent: ((ScreenEvent) -> Void)?
     var logsToConsole = true
 
+    private let leakCheck: LeakCheck
     private var pendingTag: (name: String, date: Date)?
     private var lastTab: ObjectIdentifier?
     private var printedNamingHint = false
     private static var nameKey: UInt8 = 0
+
+    init(leakCheck: LeakCheck? = nil) {
+        let leakCheck = leakCheck ?? LeakCheck()
+        self.leakCheck = leakCheck
+        leakCheck.onChange = { [weak self] in self?.noteLeak(of: $0, isLeaking: $1) }
+    }
 
     func didAppear(_ controller: UIViewController) {
         guard !Self.isSpyfy(controller), let name = name(for: controller) else { return }
@@ -51,6 +60,9 @@ final class ScreenTracker: ObservableObject {
         )
         record(name, TransitionClassifier.appearKind(context))
         if let tabBar = controller.tabBarController { noteTab(of: name, in: tabBar) }
+        // For a bottom sheet wrapper, watch the screen inside it.
+        let content = Self.isHosting(controller) ? nil : Self.wrappedContent(of: controller)
+        leakCheck.appeared(content ?? controller, name: name)
     }
 
     func didDisappear(_ controller: UIViewController) {
@@ -65,6 +77,7 @@ final class ScreenTracker: ObservableObject {
             isBeingDismissed: dismissed
         ) else { return }
         record(name, kind)
+        leakCheck.left(controller, dismissed: dismissed)
     }
 
     /// Called by `.spyfy(_:)`. The next SwiftUI screen to appear takes this name.
@@ -79,6 +92,14 @@ final class ScreenTracker: ObservableObject {
     }
 
     // MARK: - Private
+
+    private func noteLeak(of screen: String, isLeaking: Bool) {
+        leaks = leakCheck.counts
+        guard logsToConsole else { return }
+        print(isLeaking
+            ? "🕵️ Spyfy  🔴 leak       \(screen) left the screen but is still in memory. Tap it on the map for what to check."
+            : "🕵️ Spyfy  🟢 leak over  \(screen) was released or shown again.")
+    }
 
     private func noteTab(of screen: String, in tabBar: UITabBarController) {
         // Read the bar's own buttons: SwiftUI's TabView doesn't list its tabs in `viewControllers`.

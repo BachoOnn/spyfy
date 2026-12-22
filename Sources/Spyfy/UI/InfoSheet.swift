@@ -18,6 +18,7 @@ struct InfoSheet: View {
         ("▁", .sheet, "Sheet", "Slid up from the bottom over the screen that opened it. Swipe down or tap close to dismiss it."),
         ("⤢", .fullScreen, "Full screen", "Covered the whole screen. It needs a button to close, there is no swipe down."),
         ("•", nil, "You are here", "The white screen is the one your app is showing right now."),
+        ("!", nil, "Didn't close", "A red screen left but is still in memory, so it may be leaking. Tap it to see what to check. A red dot marks its tab."),
         ("2×", nil, "Opened 2 times", "How many times the screen was opened. Coming back to it doesn't count."),
     ]
 
@@ -27,7 +28,7 @@ struct InfoSheet: View {
                 HStack(alignment: .top, spacing: 12) {
                     Text(row.mark)
                         .font(.system(size: 13, weight: .heavy))
-                        .foregroundStyle(row.kind.map { Palette.line($0).color } ?? Palette.text)
+                        .foregroundStyle(row.mark == "!" ? Palette.leak : row.kind.map { Palette.line($0).color } ?? Palette.text)
                         .frame(width: 30, height: 30)
                         .background(RoundedRectangle(cornerRadius: 10).fill(row.kind.map(Palette.chip) ?? Palette.bar))
                     VStack(alignment: .leading, spacing: 3) {

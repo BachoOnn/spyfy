@@ -38,6 +38,7 @@ final class InboxViewController: UIViewController {
                 self?.present(BottomSheetContainer(content: AmountViewController()), animated: true)
             },
             button("Preview a receipt") { [weak self] in self?.present(Receipt.previewController(), animated: true) },
+            button("Open a leaking screen") { [weak self] in self?.navigationController?.pushViewController(LeakingViewController(), animated: true) },
             button("Sign out") { [weak self] in Session.signOut(from: self?.view) },
         ])
         stack.axis = .vertical
@@ -56,6 +57,19 @@ final class MessageViewController: UIViewController {
         super.viewDidLoad()
         title = "Message"
         view.backgroundColor = .systemBackground
+    }
+}
+
+/// Leaks on purpose: it stores a closure that holds the screen itself. Go back and Spyfy marks
+/// it red after 2 seconds. Writing `[weak self]` in the closure fixes it.
+final class LeakingViewController: UIViewController {
+    private var onRefresh: (() -> Void)?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Leaking"
+        view.backgroundColor = .systemBackground
+        onRefresh = { self.title = "Refreshed" }
     }
 }
 

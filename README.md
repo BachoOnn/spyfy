@@ -11,7 +11,7 @@
 
 A live map of every screen your iOS app shows (pushes, sheets, full screen covers and tab switches), plus a leak check that catches screens that never really left.
 
-> **Early development.** Spyfy records every screen change and shows it on a map. The leak check is next, see [Roadmap](#roadmap).
+> **Early development.** The map, the leak check and sharing work. There is no tagged release yet, see [Roadmap](#roadmap).
 
 ## What it is
 
@@ -89,6 +89,22 @@ Every screen change also shows up in Xcode's console:
 🕵️ Spyfy  🔀 tab        InboxViewController
 ```
 
+### Finding leaks
+
+When you leave a screen, it should be removed from memory. Spyfy checks 2 seconds after every pop and dismiss. If the screen is still there, it turns red on the map, its tab gets a red dot, and the console says so:
+
+```
+🕵️ Spyfy  🔴 leak       ChatViewController left the screen but is still in memory. Tap it on the map for what to check.
+```
+
+Tap the red screen for the usual causes and how to fix them. If the screen is released later, or shown again because your app kept it on purpose, the red mark goes away.
+
+The check watches view controllers. In SwiftUI, a leaked view model can stay in memory after its screen is gone, and Spyfy doesn't see that.
+
+### Sharing the map
+
+The share button on the map gives you a picture of every tab, or [Mermaid](https://mermaid.js.org) text that GitHub draws as a diagram in a README or pull request. Nothing is shared until you pick where to send it.
+
 ### Naming SwiftUI screens
 
 UIKit screens are named after their class. SwiftUI often hides a screen's real type, so give each screen a name on its root view:
@@ -142,7 +158,7 @@ Never ship this to the App Store.
 
 ## Demo app
 
-[`Examples/SpyfyDemo`](Examples/SpyfyDemo) has a SwiftUI tab and a UIKit tab with every kind of screen change. Open `SpyfyDemo.xcodeproj` and run it. To have it go through everything on its own, add `-autoplay` under **Edit Scheme > Run > Arguments**.
+[`Examples/SpyfyDemo`](Examples/SpyfyDemo) has a SwiftUI tab and a UIKit tab with every kind of screen change, and a screen that leaks on purpose. Open `SpyfyDemo.xcodeproj` and run it. To have it go through everything on its own, add `-autoplay` under **Edit Scheme > Run > Arguments**.
 
 ## Roadmap
 
@@ -152,8 +168,9 @@ Never ship this to the App Store.
 - [x] Shake to open the map
 - [x] Search for a screen in any tab
 - [x] Tap a screen to see where it lives and how you got there, in plain English
-- [ ] A leak check: flag screens that stay in memory after you leave them, and point to the reason when possible
-- [ ] Export the map
+- [x] A leak check: flag screens that stay in memory after you leave them
+- [x] Share the map as a picture or Mermaid text
+- [ ] First tagged release
 
 ## Requirements
 

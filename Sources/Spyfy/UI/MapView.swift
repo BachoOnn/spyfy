@@ -27,7 +27,7 @@ struct MapView: View {
         VStack(spacing: 0) {
             if searching { searchHeader } else { header }
             if !tracker.tabs.isEmpty {
-                TabBarNode(tabs: cells, picked: shownTab, visited: visitedCells, onPick: pick)
+                TabBarNode(tabs: cells, picked: shownTab, visited: visitedCells, leaking: leakingCells, onPick: pick)
                     .padding(.top, 20)
             }
             GeometryReader { proxy in
@@ -50,7 +50,8 @@ struct MapView: View {
         .sheet(isPresented: $showsInfo) { InfoSheet() }
         .sheet(item: $opened) { screen in
             ScreenSheet(graph: graph, name: screen.name, tab: tabName(ofScreen: screen.name),
-                        tabCount: tracker.tabs.count, tabNumber: tabNumber(ofScreen: screen.name))
+                        tabCount: tracker.tabs.count, tabNumber: tabNumber(ofScreen: screen.name),
+                        leaked: tracker.leaks[screen.name] ?? 0)
         }
         .task {
             if let current = graph.current { scrollTarget = ScrollTarget(name: current) }
@@ -60,22 +61,59 @@ struct MapView: View {
     // MARK: - Parts
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
                 Text("Screens").font(.system(size: 30, weight: .bold)).tracking(-0.9)
-                Text(graph.nodes.count == 1 ? "1 screen" : "\(graph.nodes.count) screens")
-                    .font(.system(size: 13.5)).foregroundStyle(Palette.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Spacer()
+                RoundButton(symbol: "magnifyingglass", label: "Find a screen") {
+                    searching = true
+                    searchFocused = true
+                }
+                if !graph.nodes.isEmpty { shareMenu }
+                RoundButton(symbol: "info", label: "How to read the map") { showsInfo = true }
+                RoundButton(symbol: "xmark", label: "Close") { onClose() }
             }
-            Spacer()
-            RoundButton(symbol: "magnifyingglass", label: "Find a screen") {
-                searching = true
-                searchFocused = true
+            HStack(spacing: 4) {
+                Text(graph.nodes.count == 1 ? "1 screen" : "\(graph.nodes.count) screens").foregroundStyle(Palette.secondary)
+                if !tracker.leaks.isEmpty {
+                    Text("· \(tracker.leaks.count) didn't close").foregroundStyle(Palette.leak)
+                }
             }
-            RoundButton(symbol: "info", label: "How to read the map") { showsInfo = true }
-            RoundButton(symbol: "xmark", label: "Close") { onClose() }
+            .font(.system(size: 13.5))
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)
+    }
+
+    private var shareMenu: some View {
+        Menu {
+            ShareLink(item: MapPicture(graph: graph, parts: pictureParts, leaks: Set(tracker.leaks.keys)),
+                      preview: SharePreview("Screen map")) {
+                Label("Picture", systemImage: "photo")
+            }
+            ShareLink(item: graph.mermaid(titles: sectionTitles, leaks: Set(tracker.leaks.keys))) {
+                Label("Mermaid text", systemImage: "text.alignleft")
+            }
+        } label: {
+            RoundIcon(symbol: "square.and.arrow.up")
+        }
+        .accessibilityLabel("Share the map")
+    }
+
+    /// The tab name of each section, for sharing. Sections outside the tab bar have none.
+    private var sectionTitles: [String: String] {
+        Dictionary(uniqueKeysWithValues: graph.sections.compactMap { section in
+            tabName(ofScreen: section).map { (section, $0) }
+        })
+    }
+
+    /// Tabs in the order of the tab bar, then the sections outside it.
+    private var pictureParts: [MapPicture.Part] {
+        graph.sections
+            .map { ($0, cell(ofScreen: $0) ?? 0) }
+            .sorted { $0.1 < $1.1 }
+            .map { MapPicture.Part(section: $0, title: sectionTitles[$0], color: Palette.tabColor($1)) }
     }
 
     private var searchHeader: some View {
@@ -175,7 +213,7 @@ struct MapView: View {
 
     private func tree(section: String, width: CGFloat, color: Color, linkX: CGFloat?) -> some View {
         TreeView(layout: MapLayout(graph: graph, section: section, width: width),
-                 current: graph.current, glowing: glowing, color: color, linkX: linkX) { opened = OpenedScreen(name: $0) }
+                 current: graph.current, leaking: Set(tracker.leaks.keys), glowing: glowing, color: color, linkX: linkX) { opened = OpenedScreen(name: $0) }
     }
 
     // MARK: - Actions
@@ -226,6 +264,10 @@ struct MapView: View {
 
     private var visitedCells: Set<Int> {
         Set(tracker.tabIndex.values).union(otherSections.isEmpty ? [] : [tracker.tabs.count])
+    }
+
+    private var leakingCells: Set<Int> {
+        Set(tracker.leaks.keys.compactMap(cell(ofScreen:)))
     }
 
     /// The tab bar button a screen is under: its tab, or "Other".
@@ -331,6 +373,8 @@ struct TabBarNode: View {
     let tabs: [ScreenTracker.TabItem]
     let picked: Int?
     let visited: Set<Int>
+    /// Tabs with a screen that didn't close.
+    let leaking: Set<Int>
     let onPick: (Int) -> Void
 
     static let inset: CGFloat = 16
@@ -379,6 +423,11 @@ struct TabBarNode: View {
                     }
                 }
                 .frame(width: 22, height: 22)
+                .overlay(alignment: .topTrailing) {
+                    if leaking.contains(index) {
+                        Circle().fill(Palette.leak).frame(width: 9, height: 9).offset(x: 5, y: -3)
+                    }
+                }
                 Text(tab.title.isEmpty ? "Tab \(index + 1)" : tab.title)
                     .font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
             }
@@ -388,7 +437,7 @@ struct TabBarNode: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(tab.title)
+        .accessibilityLabel(leaking.contains(index) ? "\(tab.title), has a screen that didn't close" : tab.title)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
     }
 }
@@ -397,6 +446,8 @@ struct TabBarNode: View {
 struct TreeView: View {
     let layout: MapLayout
     let current: String?
+    /// Screens still in memory after they left.
+    let leaking: Set<String>
     /// A screen to light up for a moment, after jumping to it from search.
     let glowing: String?
     let color: Color
@@ -438,7 +489,8 @@ struct TreeView: View {
             }
             ForEach(layout.boxes, id: \.name) { box in
                 Button { onTap(box.name) } label: {
-                    ScreenBox(box: box, isCurrent: box.name == current, isGlowing: box.name == glowing, color: color)
+                    ScreenBox(box: box, isCurrent: box.name == current, isLeaking: leaking.contains(box.name),
+                              isGlowing: box.name == glowing, color: color)
                 }
                 .buttonStyle(.plain)
                     .frame(width: box.frame.width, height: box.frame.height)
@@ -455,6 +507,7 @@ struct TreeView: View {
 struct ScreenBox: View {
     let box: MapLayout.Box
     let isCurrent: Bool
+    let isLeaking: Bool
     let isGlowing: Bool
     let color: Color
 
@@ -471,6 +524,10 @@ struct ScreenBox: View {
             Text(box.name).font(.system(size: 13, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.tail)
             Spacer(minLength: 0)
+            if isLeaking {
+                Text("!").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
+                    .frame(width: 18, height: 18).background(Circle().fill(Palette.leak))
+            }
             Text(isCurrent ? "you" : "\(box.visits)×")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(isCurrent ? Color(hex: 0x5A5F70) : Color(hex: 0x6F7486))
@@ -484,6 +541,7 @@ struct ScreenBox: View {
             isCurrent ? color.opacity(0.2) : isRoot ? color.opacity(0.53) : Color.white.opacity(0.1),
             lineWidth: isCurrent ? 5 : isRoot ? 1.5 : 1
         ))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(isLeaking ? Palette.leak : .clear, lineWidth: 2))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(isGlowing ? color : .clear, lineWidth: 2))
         .shadow(color: isCurrent || isGlowing ? color.opacity(isGlowing ? 0.7 : 0.33) : .clear, radius: isGlowing ? 18 : 13)
         .scaleEffect(isGlowing ? 1.04 : 1)
@@ -493,14 +551,14 @@ struct ScreenBox: View {
     }
 
     private var accessibilityText: String {
-        Self.spoken(name: box.name, kind: box.kind, visits: box.visits, isCurrent: isCurrent)
+        Self.spoken(name: box.name, kind: box.kind, visits: box.visits, isCurrent: isCurrent, isLeaking: isLeaking)
     }
 
     /// What VoiceOver reads for a screen box.
-    static func spoken(name: String, kind: ScreenEvent.Kind, visits: Int, isCurrent: Bool) -> String {
+    static func spoken(name: String, kind: ScreenEvent.Kind, visits: Int, isCurrent: Bool, isLeaking: Bool = false) -> String {
         let how = kind == .root ? "first screen" : Palette.label(kind)
         let times = visits == 1 ? "once" : "\(visits) times"
-        return "\(name), \(how), opened \(times)\(isCurrent ? ", you are here" : "")"
+        return "\(name), \(how), opened \(times)\(isCurrent ? ", you are here" : "")\(isLeaking ? ", didn't close" : "")"
     }
 }
 
@@ -510,16 +568,23 @@ struct RoundButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color(hex: 0xC9CCD8))
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Color.white.opacity(0.06)))
-                .overlay(Circle().stroke(Color.white.opacity(0.1), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        Button(action: action) { RoundIcon(symbol: symbol) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+    }
+}
+
+/// The look of a round button, also used for the share menu.
+private struct RoundIcon: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(Color(hex: 0xC9CCD8))
+            .frame(width: 40, height: 40)
+            .background(Circle().fill(Color.white.opacity(0.06)))
+            .overlay(Circle().stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
 }
 
@@ -545,6 +610,7 @@ enum Palette {
     )
     static let text = Color(hex: 0xF2F3F7)
     static let secondary = Color(hex: 0x8B90A3)
+    static let leak = Color(hex: 0xFF5C5C)
     static let bar = Color(hex: 0x151826)
     static let barBorder = Color(hex: 0x8FA3FF, opacity: 0.45)
     static let tabColors: [Color] = [0x6E8BFF, 0x3DDBB0, 0xFFB84D, 0xFF8FCB, 0xB794FF].map { Color(hex: $0) }

@@ -16,6 +16,8 @@ struct ScreenSheet: View {
     let tabCount: Int
     /// The screen's tab, counted from 1.
     let tabNumber: Int?
+    /// How many copies are still in memory after the screen left.
+    let leaked: Int
 
     @Environment(\.dismiss) private var dismiss
 
@@ -23,6 +25,7 @@ struct ScreenSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 title
+                if leaked > 0 { leak }
                 section("WHERE IT LIVES") { place }
                 section("HOW YOU GOT HERE") {
                     Text(graph.explanation(of: name, tab: tab))
@@ -56,6 +59,29 @@ struct ScreenSheet: View {
             }
             Spacer()
             RoundButton(symbol: "xmark", label: "Close") { dismiss() }
+        }
+    }
+
+    private var leak: some View {
+        section("DIDN'T CLOSE") {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(ScreenGraph.leakExplanation(of: name, copies: leaked))
+                    .font(.system(size: 15.5)).lineSpacing(4)
+                Text("What to check").font(.system(size: 14, weight: .bold))
+                ForEach(ScreenGraph.leakChecks, id: \.title) { check in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(check.title).font(.system(size: 14, weight: .semibold))
+                        Text(check.text).font(.system(size: 14)).foregroundStyle(Color(hex: 0xD6D8E2))
+                    }
+                }
+                Text("To see exactly what holds it, open Debug Memory Graph in Xcode's debug bar and search for the screen's name.")
+                    .font(.system(size: 13)).foregroundStyle(Palette.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Palette.leak.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Palette.leak.opacity(0.5), lineWidth: 1))
         }
     }
 
