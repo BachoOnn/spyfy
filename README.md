@@ -1,23 +1,58 @@
-# Spyfy 🕵️
+<p align="center">
+  <img src=".github/images/icon.png" width="144" alt="Spyfy's icon: a spy hat over three connected screens that look like a face">
+</p>
 
-<p>
+<h1 align="center">Spyfy</h1>
+
+<p align="center">
+  <b>A live map of every screen your iOS app shows, and a check for screens that never really left.</b>
+</p>
+
+<p align="center">
   <a href="https://github.com/BachoOnn/spyfy/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/BachoOnn/spyfy/actions/workflows/tests.yml/badge.svg"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%2016%2B-lightgrey">
   <img alt="Swift" src="https://img.shields.io/badge/swift-5.9%2B-orange">
   <a href="https://github.com/BachoOnn/spyfy/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
 </p>
 
-**[Snitch](https://github.com/BachoOnn/snitch) tells you what your app sent. Spyfy shows you where it went.**
-
-A live map of every screen your iOS app shows (pushes, sheets, full screen covers and tab switches), plus a leak check that catches screens that never really left.
+<p align="center">
+  <img src=".github/images/spyfy.gif" width="320" alt="Moving around a shop app, then opening Spyfy's map: a screen that didn't close is marked red, tapping it shows what to check, and the Shop tab shows every screen that was opened in it">
+</p>
 
 <p align="center">
-  <img src=".github/images/spyfy.gif" width="300" alt="Moving around a shop app, then opening Spyfy's map: a screen that didn't close is marked red, and tapping it shows what to check">
+  <a href="https://github.com/BachoOnn/snitch">Snitch</a> tells you what your app sent. Spyfy shows you where it went.
 </p>
 
 ## What it is
 
 Spyfy is an in-app debugging tool for iOS, made for anyone still learning how navigation works. It watches every screen your app shows and how it got there, in SwiftUI and UIKit, without changes to your screens.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src=".github/images/map.png" alt="The map of the Shop tab: five screens joined by lines for pushed, sheet and full screen"><br>
+      <b>The map</b><br>
+      <sub>Every screen you opened in a tab, and how</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src=".github/images/details.png" alt="Details of the size guide: Tab bar, Shop tab, ShopVC, ProductVC, SizeGuideVC"><br>
+      <b>Where it lives</b><br>
+      <sub>The path to a screen, in plain words</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src=".github/images/leak.png" alt="Details of a leaked screen with the usual causes: closures, delegates and timers"><br>
+      <b>Leaks</b><br>
+      <sub>A screen that stayed in memory, and what to check</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src=".github/images/search.png" alt="Searching for pro finds ProductVC in the Shop tab and ProfileVC in the Profile tab"><br>
+      <b>Search</b><br>
+      <sub>Find a screen in any tab</sub>
+    </td>
+  </tr>
+</table>
 
 ## What it is not
 
@@ -184,7 +219,7 @@ Never ship this to the App Store. As a safety net, Spyfy stays off in an app ins
 
 Open [`Examples/SpyfyDemo/SpyfyDemo.xcodeproj`](Examples/SpyfyDemo) and pick one of its two apps. Both have a screen that leaks on purpose.
 
-- **ShopDemo** is the app in the picture above: a small UIKit shop where coordinators own the navigation. Its leak is under **Profile > Track my order**.
+- **ShopDemo** is the app in the video and screenshots above: a small UIKit shop where coordinators own the navigation. Its leak is under **Profile > Track my order**.
 - **SpyfyDemo** has a SwiftUI tab and a UIKit tab with every kind of screen change. To have it go through everything on its own, add `-autoplay` under **Edit Scheme > Run > Arguments**.
 
 ## Roadmap

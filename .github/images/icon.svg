@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Spyfy: a hat over three connected screens">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B3050"/><stop offset="1" stop-color="#0B0C10"/></linearGradient>
+    <linearGradient id="hat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F7FF"/><stop offset="1" stop-color="#B4C3FF"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FA3FF" stop-opacity=".75"/><stop offset="1" stop-color="#8FA3FF" stop-opacity=".12"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+  <rect x="5" y="5" width="1014" height="1014" rx="225" fill="none" stroke="url(#rim)" stroke-width="10"/>
+  <!-- links -->
+  <path d="M424 566H600" stroke="#C9CCD8" stroke-width="26" stroke-linecap="round" fill="none"/>
+  <path d="M694 566L512 830" stroke="#FF8FCB" stroke-width="26" fill="none"/>
+  <g fill="#B794FF"><circle cx="404.9" cy="674.7" r="14"/><circle cx="433.6" cy="716.3" r="14"/><circle cx="462.3" cy="757.9" r="14"/></g>
+  <!-- screens -->
+  <circle cx="330" cy="566" r="80" fill="#0B0C10" stroke="#6E8BFF" stroke-width="40"/>
+  <circle cx="694" cy="566" r="80" fill="#0B0C10" stroke="#3DDBB0" stroke-width="40"/>
+  <circle cx="512" cy="830" r="56" fill="#FFB84D"/>
+  <circle cx="352" cy="548" r="20" fill="#F2F3F7"/>
+  <circle cx="716" cy="548" r="20" fill="#F2F3F7"/>
+  <!-- hat -->
+  <path d="M318 392C330 262 366 168 432 168C468 168 484 194 512 194C540 194 556 168 592 168C658 168 694 262 706 392Z" fill="url(#hat)"/>
+  <path d="M322 354C440 382 584 382 702 354L708 412Q512 480 316 412Z" fill="#6E8BFF"/>
+  <path d="M176 398C176 380 196 374 214 382C400 446 624 446 810 382C828 374 848 380 848 398C848 440 690 474 512 474C334 474 176 440 176 398Z" fill="url(#hat)"/>
+</svg>
