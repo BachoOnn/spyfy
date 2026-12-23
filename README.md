@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/images/spyfy.gif" width="320" alt="Moving around a shop app, then opening Spyfy's map: a screen that didn't close is marked red, tapping it shows what to check, and the Shop tab shows every screen that was opened in it">
+  <img src=".github/images/spyfy.gif" width="320" alt="A quick run through a shop app, then Spyfy's map: every screen opened in the Shop tab, where one of them lives, a search that jumps to a screen, and why that screen is marked red">
 </p>
 
 <p align="center">
