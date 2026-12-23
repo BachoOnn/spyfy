@@ -13,7 +13,7 @@ import Foundation
 /// test build such as one from TestFlight. Otherwise every call here is a no-op.
 public enum Spyfy {
     /// The library version.
-    public static let version = "1.0.0"
+    public static let version = "1.0.1"
 
     static let lock = NSLock()
     static var allowsOutsideDebug = false
