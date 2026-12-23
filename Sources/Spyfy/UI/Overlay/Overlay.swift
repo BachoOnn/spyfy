@@ -30,6 +30,7 @@ enum Overlay {
         guard mapWindow == nil, let scene = activeScene else { return }
         let window = SpyfyWindow(windowScene: scene)
         window.windowLevel = .alert + 2
+        window.overrideUserInterfaceStyle = .dark
         window.rootViewController = clearHost(MapView(tracker: .shared, onClose: closeMap))
         window.alpha = 0
         appKeyWindow = scene.windows.first { $0.isKeyWindow }
