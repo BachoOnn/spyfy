@@ -9,7 +9,6 @@ import UIKit
 
 /// Swaps `viewDidAppear` and `viewDidDisappear` on every view controller so Spyfy sees them.
 enum ViewControllerSwizzle {
-    /// Runs once, the first time it is read. Swift makes static lets thread-safe.
     static let install: Void = {
         exchange(#selector(UIViewController.viewDidAppear(_:)), #selector(UIViewController.spyfy_viewDidAppear(_:)))
         exchange(#selector(UIViewController.viewDidDisappear(_:)), #selector(UIViewController.spyfy_viewDidDisappear(_:)))

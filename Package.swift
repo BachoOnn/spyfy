@@ -15,7 +15,7 @@ let package = Package(
         .library(name: "Spyfy", targets: ["Spyfy"]),
     ],
     targets: [
-        .target(name: "Spyfy"),
+        .target(name: "Spyfy", resources: [.process("Resources")]),
         .testTarget(name: "SpyfyTests", dependencies: ["Spyfy"]),
     ]
 )

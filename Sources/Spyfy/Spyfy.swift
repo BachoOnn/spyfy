@@ -64,8 +64,7 @@ public enum Spyfy {
         #endif
     }
 
-    /// Builds from Xcode, ad hoc and enterprise carry a provisioning profile, and TestFlight
-    /// names its receipt `sandboxReceipt`. What is left came from the App Store.
+    /// Xcode, ad hoc and enterprise builds have a profile. TestFlight's receipt is `sandboxReceipt`.
     static func isFromAppStore(hasProfile: Bool, receiptName: String?) -> Bool {
         !hasProfile && receiptName == "receipt"
     }
