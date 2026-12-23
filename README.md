@@ -31,22 +31,22 @@ Spyfy is an in-app debugging tool for iOS, made for anyone still learning how na
 
 <table>
   <tr>
-    <td align="center" width="25%">
+    <td align="center" valign="top" width="25%">
       <img src=".github/images/map.png" alt="The map of the Shop tab: five screens joined by lines for pushed, sheet and full screen"><br>
       <b>The map</b><br>
       <sub>Every screen you opened in a tab, and how</sub>
     </td>
-    <td align="center" width="25%">
+    <td align="center" valign="top" width="25%">
       <img src=".github/images/details.png" alt="Details of the size guide: Tab bar, Shop tab, ShopVC, ProductVC, SizeGuideVC"><br>
       <b>Where it lives</b><br>
       <sub>The path to a screen, in plain words</sub>
     </td>
-    <td align="center" width="25%">
+    <td align="center" valign="top" width="25%">
       <img src=".github/images/leak.png" alt="Details of a leaked screen with the usual causes: closures, delegates and timers"><br>
       <b>Leaks</b><br>
       <sub>A screen that stayed in memory, and what to check</sub>
     </td>
-    <td align="center" width="25%">
+    <td align="center" valign="top" width="25%">
       <img src=".github/images/search.png" alt="Searching for pro finds ProductVC in the Shop tab and ProfileVC in the Profile tab"><br>
       <b>Search</b><br>
       <sub>Find a screen in any tab</sub>
